@@ -1,0 +1,17 @@
+{
+  "name": "practica-5-2-sensores-iot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "test": "node --test tests/unit/*.test.js",
+    "test:browser": "playwright test",
+    "vendor:bootstrap": "node scripts/vendor-bootstrap.mjs"
+  },
+  "engines": { "node": ">=22" },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "bootstrap": "5.3.9"
+  }
+}

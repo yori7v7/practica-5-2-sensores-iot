@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="es" data-bs-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#100e12">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>IoT Sensor Control</title>
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg">
+  <link rel="stylesheet" href="./assets/vendor/bootstrap/bootstrap.min.css">
+  <link rel="stylesheet" href="./css/styles.css">
+  <script type="module" src="./js/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#workspace">Ir al control</a>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <div class="brand">
+        <img src="./assets/favicon.svg" alt="" width="38" height="38">
+        <div><h1>IoT Sensor Control</h1><p>HJ2025-1D <span>·</span> RC-IOT-001</p></div>
+      </div>
+      <div class="mode"><span aria-hidden="true"></span> Modo local</div>
+    </div>
+  </header>
+
+  <main id="workspace" class="shell workspace">
+    <dl class="services" aria-label="Estado de servicios">
+      <div><dt>Sensores</dt><dd id="sensor-status" data-tone="off">Desactivados</dd></div>
+      <div><dt>API</dt><dd id="api-status">Bloqueada</dd></div>
+      <div><dt>WSS</dt><dd id="wss-status">Sin conexión</dd></div>
+      <div><dt>RDS</dt><dd id="rds-status">Sin verificar</dd></div>
+    </dl>
+
+    <div class="workspace-grid">
+      <section class="panel orientation" aria-labelledby="orientation-title">
+        <div class="section-heading">
+          <div>
+            <h2 id="orientation-title">Orientación</h2>
+            <p id="source-label">Sensores del dispositivo</p>
+          </div>
+          <span class="indicator" id="state-badge" role="status">Desarmado</span>
+        </div>
+
+        <div class="stage">
+          <div class="stage-value">
+            <span>Alpha relativo</span>
+            <output id="heading-value" aria-label="Alpha relativo">—</output>
+          </div>
+          <div class="neutral-value" title="Referencia de calibración">
+            <span>Neutral</span>
+            <output id="neutral-value">Sin calibrar</output>
+          </div>
+
+          <svg class="axis-diagram" viewBox="0 0 540 288" aria-hidden="true">
+            <defs>
+              <marker id="arrow-axis" markerWidth="7" markerHeight="7" refX="5" refY="3" orient="auto">
+                <path d="M0 0l6 3-6 3" fill="none" stroke="currentColor"/>
+              </marker>
+            </defs>
+            <g class="axis-rings">
+              <circle cx="270" cy="157" r="118"/>
+              <circle cx="270" cy="157" r="101"/>
+              <circle cx="270" cy="157" r="78"/>
+              <path d="M270 39v236M152 157h236M187 74l166 166M353 74L187 240"/>
+              <path d="M268 39h4M268 275h4M152 155v4M388 155v4"/>
+            </g>
+            <g class="axis-lines">
+              <path d="M270 157h151M270 157V22M270 157l-113 81" marker-end="url(#arrow-axis)"/>
+              <text x="432" y="162">X</text><text x="265" y="15">Y</text><text x="137" y="248">Z</text>
+            </g>
+            <g id="compass-dial" class="compass-dial">
+              <path d="M270 40l5 9-5 8-5-8z"/>
+              <path class="dial-trail" d="M270 40a117 117 0 0 1 56 14"/>
+            </g>
+          </svg>
+          <div class="phone-wrap" aria-hidden="true">
+            <div class="phone" id="phone">
+              <div class="phone-screen">
+                <span class="speaker"></span>
+                <svg viewBox="0 0 48 48" class="phone-mark">
+                  <path d="M24 5v12m0 14v12M5 24h12m14 0h12"/>
+                  <circle cx="24" cy="24" r="13"/><circle cx="24" cy="24" r="3"/>
+                </svg>
+                <span class="phone-home"></span>
+              </div>
+            </div>
+          </div>
+          <span class="reference-label">Ejes del teléfono</span>
+        </div>
+
+        <div class="readouts">
+          <div class="readout-group" aria-label="Ángulos del dispositivo">
+            <div class="reading"><span>Alpha</span><div><output id="angle-alpha">—</output><small>°</small></div></div>
+            <div class="reading"><span>Beta</span><div><output id="angle-beta">—</output><small>°</small></div></div>
+            <div class="reading"><span>Gamma</span><div><output id="angle-gamma">—</output><small>°</small></div></div>
+          </div>
+          <div class="readout-group" aria-label="Aceleración del dispositivo">
+            <div class="reading"><span>Acel. X</span><div><output id="accel-x">—</output><small>m/s²</small></div></div>
+            <div class="reading"><span>Acel. Y</span><div><output id="accel-y">—</output><small>m/s²</small></div></div>
+            <div class="reading"><span>Acel. Z</span><div><output id="accel-z">—</output><small>m/s²</small></div></div>
+          </div>
+        </div>
+        <p class="motion-note" id="motion-note">Sacudidas reales pendientes de implementación.</p>
+      </section>
+
+      <section class="panel controls" aria-labelledby="controls-title">
+        <div class="section-heading"><div><h2 id="controls-title">Control local</h2><p>Desplazamiento y funciones</p></div></div>
+        <div class="source-actions">
+          <button type="button" class="btn btn-panel" id="sensors">Activar sensores</button>
+          <button type="button" class="btn btn-panel" id="calibrate" disabled>Calibrar</button>
+        </div>
+        <p class="sensor-hint" id="sensor-hint" role="status">Activa sensores o abre el simulador.</p>
+        <div class="safety-actions">
+          <button type="button" class="btn hold-button" id="enable" aria-pressed="false" aria-describedby="control-help" aria-keyshortcuts="H">Mantener habilitación</button>
+          <button type="button" class="btn stop-button" id="stop" aria-keyshortcuts="Escape">
+            <span aria-hidden="true"></span> DETENER
+          </button>
+        </div>
+        <p class="control-help" id="control-help">Mantén el botón o <kbd>H</kbd> con el teléfono neutral. <kbd>Esc</kbd> detiene.</p>
+
+        <div class="direction-pad" id="direction-pad" role="group" aria-label="Ocho direcciones y parada">
+          <button type="button" class="btn dpad-key" data-direction="5" aria-label="Avanzar a la izquierda">↖</button>
+          <button type="button" class="btn dpad-key" data-direction="1" aria-label="Avanzar">↑</button>
+          <button type="button" class="btn dpad-key" data-direction="9" aria-label="Avanzar a la derecha">↗</button>
+          <button type="button" class="btn dpad-key" data-direction="4" aria-label="Izquierda">←</button>
+          <button type="button" class="dpad-center" id="neutral-stop" aria-label="Detener desde la cruceta">●</button>
+          <button type="button" class="btn dpad-key" data-direction="8" aria-label="Derecha">→</button>
+          <button type="button" class="btn dpad-key" data-direction="6" aria-label="Retroceder a la izquierda">↙</button>
+          <button type="button" class="btn dpad-key" data-direction="2" aria-label="Retroceder">↓</button>
+          <button type="button" class="btn dpad-key" data-direction="10" aria-label="Retroceder a la derecha">↘</button>
+        </div>
+
+        <div class="aux-actions" role="group" aria-label="Funciones del vehículo">
+          <button type="button" class="btn btn-panel" data-action="16">Luces</button>
+          <button type="button" class="btn btn-panel" data-action="32">Velocidad</button>
+          <button type="button" class="btn btn-panel" data-action="128">Claxon</button>
+          <button type="button" class="btn btn-panel" data-action="64">Demo original <small>Local</small></button>
+        </div>
+      </section>
+
+      <section class="panel simulator" aria-labelledby="sim-title">
+        <details id="simulator">
+          <summary class="section-heading" id="sim-title">
+            <span>Simulador de escritorio</span><span class="summary-action">Abrir <span aria-hidden="true">⌄</span></span>
+          </summary>
+          <div class="sim-content">
+            <div class="sim-top">
+              <p>Orientación y aceleración simuladas. Uso exclusivamente local.</p>
+              <button type="button" class="btn btn-panel" id="sim-toggle" aria-pressed="false">Activar simulación</button>
+            </div>
+            <fieldset id="sim-fields" disabled>
+              <legend class="visually-hidden">Ajustes de simulación</legend>
+              <div class="sim-grid">
+                <label>Alpha <output id="sim-alpha-value">0°</output><input type="range" id="sim-alpha" min="0" max="359" value="0"></label>
+                <label>Beta <output id="sim-beta-value">0°</output><input type="range" id="sim-beta" min="-60" max="60" value="0"></label>
+                <label>Gamma <output id="sim-gamma-value">0°</output><input type="range" id="sim-gamma" min="-60" max="60" value="0"></label>
+                <label>Acel. X <output id="sim-x-value">0 m/s²</output><input type="range" id="sim-x" min="-15" max="15" step="0.1" value="0"></label>
+                <label>Acel. Y <output id="sim-y-value">0 m/s²</output><input type="range" id="sim-y" min="-15" max="15" step="0.1" value="0"></label>
+                <label>Acel. Z <output id="sim-z-value">0 m/s²</output><input type="range" id="sim-z" min="-15" max="15" step="0.1" value="0"></label>
+              </div>
+              <div class="sim-actions">
+                <button type="button" class="btn btn-panel" id="sim-neutral">Centrar valores</button>
+                <button type="button" class="btn btn-panel" data-shake="up">Simular sacudida ↑</button>
+                <button type="button" class="btn btn-panel" data-shake="down">Simular sacudida ↓</button>
+              </div>
+            </fieldset>
+          </div>
+        </details>
+      </section>
+
+      <section class="panel activity" aria-labelledby="activity-title">
+        <div class="section-heading"><h2 id="activity-title">Actividad de control</h2><span class="local-label">Registro local</span></div>
+        <dl class="activity-flow">
+          <div><dt>Gesto detectado</dt><dd id="gesture">—</dd></div>
+          <div><dt>Comando solicitado</dt><dd id="command" aria-live="polite">—</dd></div>
+          <div><dt>Aceptación HTTP</dt><dd id="http-status">Sin solicitud</dd></div>
+          <div><dt>Último evento WSS</dt><dd id="ws-event">Sin eventos</dd></div>
+        </dl>
+        <div class="console" aria-labelledby="console-title">
+          <h3 id="console-title">Consola</h3>
+          <ol id="console-log" aria-label="Registro cronológico" tabindex="0"></ol>
+        </div>
+      </section>
+    </div>
+
+    <details class="help">
+      <summary>Cómo usar el control</summary>
+      <ol>
+        <li>Activa sensores con el teléfono en vertical, o activa el simulador.</li>
+        <li>Sostén el teléfono en una postura cómoda y pulsa Calibrar. Mantenlo quieto hasta fijar el neutral.</li>
+        <li>Mantén habilitación y prueba una inclinación. Combina beta y gamma para una diagonal. Gira en neutral para luces o velocidad.</li>
+        <li>Vuelve a neutral entre funciones. Suelta habilitación para desarmar o pulsa DETENER.</li>
+      </ol>
+    </details>
+  </main>
+
+  <footer class="shell footer">
+    <div><strong>Tecnológico Nacional de México</strong><span>Campus Pachuca · Implementación de Soluciones IoT</span></div>
+    <div><strong>Diego Yorel Castelán Silva</strong><span>M.C. Víctor Manuel Pinedo Fernández · Actividad 5.2</span></div>
+  </footer>
+</body>
+</html>

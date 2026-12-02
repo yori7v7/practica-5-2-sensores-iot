@@ -1,0 +1,83 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { SensorManager, portraitScreen, readMotion } from '../../js/sensor-manager.js';
+
+function setup({ type = 'portrait-primary', orientation = 'granted', motion = 'granted', secure = true } = {}) {
+  let now = 100;
+  const access = [];
+  const states = [];
+  const angles = [];
+  const readings = [];
+  const faults = [];
+  const platform = Object.assign(new EventTarget(), {
+    isSecureContext: secure, performance: { timeOrigin: 1.8e12 }, screen: { orientation: { type } },
+    DeviceOrientationEvent: { requestPermission() { access.push('orientation'); return orientation; } },
+    DeviceMotionEvent: { requestPermission() { access.push('motion'); return motion; } },
+  });
+  const manager = new SensorManager({
+    platform, clock: () => now, onStatus: state => states.push(state),
+    onOrientation: sample => angles.push(sample), onMotion: reading => readings.push(reading),
+    onFault: reason => faults.push(reason),
+  });
+  const dispatch = (name, time, fields) => {
+    const event = Object.assign(new Event(name), fields);
+    Object.defineProperty(event, 'timeStamp', { value: time });
+    platform.dispatchEvent(event);
+  };
+  return { manager, platform, dispatch, states, access, angles, readings, faults, advance: value => { now = value; } };
+}
+
+test('solicita ambos permisos antes de esperar y gestiona rechazo de orientación', async () => {
+  const { manager, access, states } = setup({ orientation: 'denied' });
+  const pending = manager.activate();
+  assert.deepEqual(access, ['orientation', 'motion']);
+  await pending;
+  assert.deepEqual(states, ['pending', 'off']);
+});
+
+test('orientación funciona cuando Motion no está autorizado, y quita listeners al apagar', async () => {
+  const { manager, advance, dispatch, angles, readings } = setup({ motion: 'denied' });
+  await manager.activate();
+  advance(125);
+  dispatch('deviceorientation', 120, { alpha: 359, beta: 11, gamma: -5 });
+  assert.deepEqual(angles, [{ alpha: 359, beta: 11, gamma: -5, at: 120 }]);
+  assert.deepEqual(readings, [null]);
+  manager.deactivate();
+  dispatch('deviceorientation', 124, { alpha: 1, beta: 11, gamma: -5 });
+  assert.equal(angles.length, 1);
+});
+
+test('rechaza horizontal, contexto inseguro o API ausente', async () => {
+  for (const fixture of [setup({ type: 'landscape-primary' }), setup({ secure: false }), setup()]) {
+    if (fixture.platform.isSecureContext && portraitScreen(fixture.platform)) delete fixture.platform.DeviceOrientationEvent;
+    await fixture.manager.activate();
+    assert.deepEqual(fixture.access, []);
+    assert.deepEqual(fixture.states, ['off']);
+  }
+});
+
+test('observa tiempo monotónico y caducidad, conserva nulos', async () => {
+  const { manager, advance, dispatch, angles, faults, states } = setup();
+  await manager.activate();
+  advance(140);
+  dispatch('deviceorientation', 120, { alpha: 2, beta: 2, gamma: 2 });
+  dispatch('deviceorientation', 119, { alpha: 2, beta: 2, gamma: 2 });
+  dispatch('deviceorientation', 130, { alpha: null, beta: 2, gamma: 2 });
+  advance(621);
+  manager.check();
+  assert.equal(angles.length, 1);
+  assert.equal(faults.length, 3);
+  assert.deepEqual(states, ['pending', 'waiting', 'active', 'invalid', 'stale']);
+});
+
+test('separa aceleración lineal, gravedad y velocidad angular', () => {
+  assert.deepEqual(readMotion({ acceleration: { x: 1, y: 2, z: 3 },
+    rotationRate: { alpha: 4, gamma: Infinity } }), {
+    acceleration: { x: 1, y: 2, z: 3 }, angularRate: { alpha: 4, beta: null, gamma: null }, kind: 'linear',
+  });
+  assert.deepEqual(readMotion({ acceleration: { x: null }, accelerationIncludingGravity: { y: 9.8 } }), {
+    acceleration: { x: null, y: 9.8, z: null },
+    angularRate: { alpha: null, beta: null, gamma: null }, kind: 'with-gravity',
+  });
+  assert.equal(readMotion({}).kind, 'unavailable');
+});

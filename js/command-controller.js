@@ -1,0 +1,107 @@
+import { COMMANDS, CONFIG, LOCAL_CODES, STOP } from './config.js';
+
+export function arbitrate({ orientation, manual, shake }) {
+  if (manual === STOP || shake === STOP) return { kind: 'stop', code: STOP };
+  if (!orientation || orientation.kind === 'invalid') return { kind: 'invalid', code: null };
+  if (orientation.kind === 'conflict') return { kind: 'conflict', code: STOP };
+  if (orientation.code === null) return { kind: orientation.kind, code: null };
+  const codes = [orientation.code === STOP ? null : orientation.code, manual, shake]
+    .filter(code => code != null);
+  if (codes.length > 1) return { kind: 'conflict', code: STOP };
+  if (!codes.length) return { kind: 'neutral', code: STOP };
+  return { kind: 'candidate', code: codes[0] };
+}
+
+export class CommandController {
+  constructor({ adapter, config = CONFIG, available = LOCAL_CODES, onState = () => {} }) {
+    this.adapter = adapter;
+    this.config = config;
+    this.onState = onState;
+    this.available = new Set(available);
+    this.state = 'DESARMADO';
+    this.held = false;
+    this.active = null;
+    this.lastCode = null;
+    this.discreteLatched = false;
+    this.pending = null;
+  }
+
+  setState(state) {
+    if (state === this.state) return;
+    this.state = state;
+    this.onState(state);
+  }
+
+  start(intent, now) {
+    if (this.held || intent?.kind !== 'neutral' || !Number.isFinite(now) || !this.available.has(STOP)) return false;
+    this.held = true;
+    this.pending = null;
+    this.discreteLatched = false;
+    this.lastUpdate = now;
+    this.setState('ARMADO');
+    return true;
+  }
+
+  emit(code, now, reason) {
+    if (this.lastCode === code || !this.available.has(code)) return;
+    this.lastCode = code;
+    this.adapter.send(COMMANDS[code], { now, reason });
+  }
+
+  stop(now, reason, { force = false, error = false } = {}) {
+    const active = this.active !== null;
+    this.held = false;
+    this.active = null;
+    this.pending = null;
+    this.discreteLatched = false;
+    this.setState(error ? 'ERROR' : 'DESARMADO');
+    if (active || force) this.emit(STOP, now, reason);
+  }
+
+  update(intent, now) {
+    if (!this.held || !Number.isFinite(now)) return;
+    if (now < this.lastUpdate || now - this.lastUpdate > this.config.sampleMaxGapMs) {
+      this.stop(now, 'Entrada atrasada.', { error: true });
+      return;
+    }
+    this.lastUpdate = now;
+    if (intent.kind === 'conflict' || intent.kind === 'stop') {
+      this.stop(now, intent.kind === 'conflict' ? 'Conflicto entre entradas.' : 'Parada prioritaria.',
+        { force: true });
+      return;
+    }
+    if (intent.kind === 'neutral') {
+      if (this.active !== null) this.emit(STOP, now, 'Posición neutral.');
+      this.active = null;
+      this.pending = null;
+      this.discreteLatched = false;
+      this.setState('ARMADO');
+      return;
+    }
+    const command = COMMANDS[intent.code];
+    if (intent.kind !== 'candidate' || !command || command.kind === 'stop' ||
+      !this.available.has(command.code) || command.requires.some(code => !this.available.has(code))) {
+      this.stop(now, 'Entrada o capacidad no disponible.', { error: true });
+      return;
+    }
+    if (this.discreteLatched || this.active === command.code) {
+      this.pending = null;
+      return;
+    }
+    if (command.kind === 'discrete' && this.active !== null) {
+      this.stop(now, 'Vuelve a neutral antes de activar una función.', { force: true });
+      return;
+    }
+    if (this.pending?.code !== command.code) this.pending = { code: command.code, since: now };
+    if (now - this.pending.since < this.config.stabilityMs) return;
+    this.pending = null;
+    this.active = command.code;
+    this.discreteLatched = command.kind === 'discrete';
+    this.setState('LOCAL');
+    this.emit(command.code, now, 'Transición local.');
+  }
+}
+
+export function localAdapter(onCommand) {
+  return Object.freeze({ send: (command, metadata) => onCommand(command, metadata) });
+}

@@ -181,7 +181,7 @@ test('eventos de dispositivo sintéticos, lectura cruda y caducidad detienen un 
   await page.getByRole('button', { name: 'Calibrar' }).click();
   await expect(page.locator('#gesture')).toHaveText('Neutral');
   await page.keyboard.down('h');
-  await page.evaluate(() => { window.sample.beta = -30; });
+  await page.evaluate(() => { window.sample.beta = 30; });
   await expect(page.locator('#command')).toHaveText('RETROCEDER · Local');
   await page.evaluate(() => clearInterval(window.orientationTimer));
   await expect(page.locator('#state-badge')).toHaveText('Error');

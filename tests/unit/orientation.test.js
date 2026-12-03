@@ -2,8 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CONFIG } from '../../js/config.js';
 import { OrientationEngine, circularDifference } from '../../js/orientation-engine.js';
+import { deviceRotation, rotationDot, simulatedAngles, simulatorControls } from '../../js/rotation.js';
 
 const sample = (at, alpha = 0, beta = 0, gamma = 0) => ({ at, alpha, beta, gamma });
+const simulated = (at, alpha = 0, beta = 0, gamma = 0) => ({ at, ...simulatedAngles({ alpha, beta, gamma }) });
 
 function calibrated(config = { ...CONFIG, filterWeight: 1 }) {
   const engine = new OrientationEngine(config);
@@ -18,21 +20,21 @@ test('clasifica neutral y ocho direcciones mediante beta y gamma', () => {
   const variants = [[0, 0, 0], [26, 0, 1], [-26, 0, 2], [0, -26, 4], [26, -26, 5],
     [-26, -26, 6], [0, 26, 8], [26, 26, 9], [-26, 26, 10]];
   for (const [beta, gamma, expected] of variants) {
-    assert.equal(calibrated().update(sample(275, 0, beta, gamma)).code, expected);
+    assert.equal(calibrated().update(simulated(275, 0, beta, gamma)).code, expected);
   }
 });
 
 test('límites e histéresis para inclinación y giro', () => {
   const engine = calibrated();
-  assert.equal(engine.update(sample(275, 0, 9.99)).code, 0);
-  assert.equal(engine.update(sample(300, 0, 10)).code, 1);
-  assert.equal(engine.update(sample(325, 0, 7)).code, 1);
-  assert.equal(engine.update(sample(350, 0, 6.99)).code, 0);
-  assert.equal(engine.update(sample(375, 14.99)).code, 0);
-  assert.equal(engine.update(sample(400, 15)).code, 32);
-  assert.equal(engine.update(sample(425, 12)).code, 32);
-  assert.equal(engine.update(sample(450, 11.99)).code, 0);
-  assert.equal(engine.update(sample(475, 345)).code, 16);
+  assert.equal(engine.update(simulated(275, 0, 9.99)).code, 0);
+  assert.equal(engine.update(simulated(300, 0, 10)).code, 1);
+  assert.equal(engine.update(simulated(325, 0, 7)).code, 1);
+  assert.equal(engine.update(simulated(350, 0, 6.99)).code, 0);
+  assert.equal(engine.update(simulated(375, 14.99)).code, 0);
+  assert.equal(engine.update(simulated(400, 15)).code, 32);
+  assert.equal(engine.update(simulated(425, 12)).code, 32);
+  assert.equal(engine.update(simulated(450, 11.99)).code, 0);
+  assert.equal(engine.update(simulated(475, 345)).code, 16);
 });
 
 test('alpha cruza 359/0 en ambos sentidos y normaliza 180', () => {
@@ -55,16 +57,16 @@ test('calibración reinicia la ventana por ruido o por falta de continuidad', ()
   assert.equal(engine.update(sample(400, 5, 40, 10)).kind, 'calibrating');
   assert.equal(engine.update(sample(950, 5, 40, 10)).kind, 'calibrating');
   assert.equal(engine.update(sample(1200, 5, 41, 10)).kind, 'neutral');
-  assert.deepEqual(engine.neutral, { alpha: 5, beta: 40.5, gamma: 10 });
+  assert.ok(Math.abs(rotationDot(deviceRotation(engine.neutral), deviceRotation(sample(0, 5, 40.5, 10)))) > 1 - 1e-9);
   assert.equal(engine.update(sample(1240, 5, 40, 10)).code, 0);
 });
 
 test('filtro limita una fluctuación breve y la histéresis retiene orientación estable', () => {
   const engine = calibrated(CONFIG);
-  assert.equal(engine.update(sample(290, 0, 24)).code, 0);
-  assert.equal(engine.update(sample(330, 0, -1)).code, 0);
-  assert.equal(engine.update(sample(370, 0, 24)).code, 1);
-  assert.equal(engine.update(sample(410, 0, 6)).code, 1);
+  assert.equal(engine.update(simulated(290, 0, 24)).code, 0);
+  assert.equal(engine.update(simulated(330, 0, -1)).code, 0);
+  assert.equal(engine.update(simulated(370, 0, 24)).code, 1);
+  assert.equal(engine.update(simulated(410, 0, 6)).code, 1);
 });
 
 test('rechaza nulos, no finitos, ángulos fuera de rango y muestras atrasadas', () => {
@@ -79,5 +81,91 @@ test('rechaza nulos, no finitos, ángulos fuera de rango y muestras atrasadas', 
 });
 
 test('inclinación y rotación simultáneas son un conflicto de familias', () => {
-  assert.equal(calibrated().update(sample(275, 20, 24, -24)).kind, 'conflict');
+  assert.equal(calibrated().update(simulated(275, 20, 24, -24)).kind, 'conflict');
+});
+
+function physical(beta, alpha = 0) {
+  const engine = new OrientationEngine({ ...CONFIG, filterWeight: 1 });
+  engine.beginCalibration();
+  engine.update(sample(0, alpha, beta));
+  engine.update(sample(250, alpha, beta));
+  return engine;
+}
+
+test('muestras sintéticas reproducen el sentido frontal reportado en el POCO F3 y conservan el lateral', () => {
+  const engine = physical(90);
+  assert.equal(engine.update(sample(280, 0, 76)).code, 1);
+  assert.equal(engine.update(sample(310, 0, 104)).code, 2);
+  // Inclinación lateral pura de 16° alrededor de Y mundial, expresada en Euler Z-X'-Y''.
+  assert.equal(engine.update(sample(340, 270, 74, 90)).code, 8);
+  assert.equal(engine.update(sample(370, 90, 74, -90)).code, 4);
+});
+
+test('las cuatro diagonales se admiten con componentes por debajo de 10°', () => {
+  for (const [forward, right, code] of [[8, 8, 9], [-8, 8, 10], [-8, -8, 6], [8, -8, 5]]) {
+    assert.equal(calibrated().update(simulated(280, 0, forward, right)).code, code);
+  }
+});
+
+test('sectores de 45° retienen dirección 6° más allá del límite y se reinician al soltar', () => {
+  const engine = calibrated();
+  const aim = (at, angle, radius = 15) => engine.update(simulated(at, 0,
+    radius * Math.cos(angle * Math.PI / 180), radius * Math.sin(angle * Math.PI / 180))).code;
+  assert.equal(aim(280, 20), 1);
+  assert.equal(aim(310, 27), 1);
+  assert.equal(aim(340, 29), 9);
+  assert.equal(aim(370, 18), 9);
+  assert.equal(aim(400, 16), 1);
+  assert.equal(aim(430, 23, 6.99), 0);
+  assert.equal(aim(460, 23), 9);
+  // El mismo sector frontal rodea ±0°, sin depender de los signos de cada componente.
+  assert.equal(aim(490, -1), 1);
+  assert.equal(aim(520, 1), 1);
+});
+
+test('ruido radial pequeño y cambios de representación de Euler mantienen el neutral', () => {
+  const engine = calibrated(CONFIG);
+  for (let i = 0; i < 20; i++) {
+    const sign = i % 2 ? 1 : -1;
+    assert.equal(engine.update(simulated(280 + i * 50, 4 * sign, 6 * sign, 6)).kind, 'neutral');
+  }
+  for (const sign of [1, -1]) {
+    const near = new OrientationEngine();
+    near.beginCalibration();
+    const look = sign === 1 ? 270 : 90;
+    near.update(sample(0, look, sign * 89.9, 90));
+    near.update(sample(100, (look + 180) % 360, sign * 90.1, -90));
+    assert.equal(near.update(sample(250, 60, sign * 90, -sign * 60)).kind, 'neutral');
+    assert.equal(near.update(sample(280, 0, sign * 90.2)).kind, 'neutral');
+  }
+});
+
+test('cruzar ±90° con representaciones laterales equivalentes no introduce giro', () => {
+  for (const sign of [1, -1]) {
+    const engine = physical(sign * 90);
+    const look = sign === 1 ? 270 : 90;
+    const first = engine.update(sample(280, look, sign * 77, 90));
+    const second = engine.update(sample(310, (look + 180) % 360, sign * 103, -90));
+    assert.equal(first.code, 8);
+    assert.equal(second.code, 8);
+    assert.ok(Math.abs(first.pose.heading) < 1e-8);
+    assert.ok(Math.abs(second.pose.heading) < 1e-8);
+  }
+});
+
+test('el giro sobre la vertical y la inclinación solo colisionan cuando ambos son reales', () => {
+  const engine = physical(90, 359);
+  assert.equal(engine.update(sample(280, 0, 90)).code, 0);
+  // Con el teléfono vertical, alpha y gamma pueden repartir el mismo rumbo mundial.
+  const left = engine.update(sample(310, 10, 90, 10));
+  assert.equal(left.code, 16);
+  const right = engine.update(sample(340, 340, 90, -4));
+  assert.equal(right.code, 32);
+  assert.equal(engine.update(sample(370, 20, 75)).kind, 'conflict');
+  assert.equal(engine.update(sample(400, 359, 75)).code, 1);
+});
+
+test('el neutral del simulador recupera los controles de una postura combinada', () => {
+  const controls = { alpha: 350, beta: 38, gamma: -42 };
+  assert.deepEqual(simulatorControls(simulatedAngles(controls)), controls);
 });

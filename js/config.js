@@ -1,6 +1,7 @@
 export const CONFIG = Object.freeze({
-  tiltEnter: 10, tiltExit: 7, turnEnter: 15, turnExit: 12,
+  tiltEnter: 10, tiltExit: 7, sectorHysteresis: 6, turnEnter: 15, turnExit: 12,
   stabilityMs: 250, neutralJitter: 3, filterWeight: 0.4,
+  visualTimeMs: 95, visualGain: 0.5, visualTiltLimit: 22, visualTurnLimit: 20,
   sampleMaxAgeMs: 500, sampleMaxGapMs: 500, updateMs: 50,
   sensorInitialTimeoutMs: 2200, sensorPermissionTimeoutMs: 12000,
   shakeThreshold: 5, shakeMinMs: 100, shakeMaxMs: 300, shakeCooldownMs: 800,
@@ -8,18 +9,14 @@ export const CONFIG = Object.freeze({
   shakeMaxAcceleration: 45, shakeMaxSkewMs: 120, shakeMaxGapMs: 100, shakeMaxTilt: 12,
   shakeGravity: 9.80665, shakeGravityTolerance: 1.5,
   pulseMs: 500, logLimit: 40,
-  // Validar estos signos en el teléfono durante el ensayo en vertical.
-  signs: Object.freeze({ alphaRight: 1, betaForward: 1, gammaRight: 1 }),
 });
 
 export const STOP = 0;
 export const DEMO = 64;
 export const SHAKE_COMMANDS = Object.freeze({ up: 128, down: STOP });
 export const TURN_COMMANDS = Object.freeze({ left: 16, right: 32 });
-// Filas de beta (atrás, neutral, delante) y columnas de gamma (izquierda, neutral, derecha).
-export const TILT_COMMANDS = Object.freeze([
-  Object.freeze([6, 2, 10]), Object.freeze([4, STOP, 8]), Object.freeze([5, 1, 9]),
-]);
+// Sectores de 45° en sentido horario desde delante.
+export const TILT_COMMANDS = Object.freeze([1, 9, 8, 10, 2, 6, 4, 5]);
 
 export const COMMANDS = Object.freeze(Object.fromEntries([
   [0, 'DETENER', 'Detener', 'stop'], [1, 'AVANZAR', 'Avanzar', 'direction', '↑'],

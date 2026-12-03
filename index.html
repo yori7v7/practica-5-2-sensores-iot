@@ -43,8 +43,8 @@
 
         <div class="stage">
           <div class="stage-value">
-            <span>Alpha relativo</span>
-            <output id="heading-value" aria-label="Alpha relativo">—</output>
+            <span>Rumbo relativo</span>
+            <output id="heading-value" aria-label="Rumbo relativo">—</output>
           </div>
           <div class="neutral-value" title="Referencia de calibración">
             <span>Neutral</span>
@@ -151,9 +151,9 @@
             <fieldset id="sim-fields" disabled>
               <legend class="visually-hidden">Ajustes de simulación</legend>
               <div class="sim-grid">
-                <label>Alpha <output id="sim-alpha-value">0°</output><input type="range" id="sim-alpha" min="0" max="359" value="0"></label>
-                <label>Beta <output id="sim-beta-value">0°</output><input type="range" id="sim-beta" min="-60" max="60" value="0"></label>
-                <label>Gamma <output id="sim-gamma-value">0°</output><input type="range" id="sim-gamma" min="-60" max="60" value="0"></label>
+                <label>Rumbo <output id="sim-alpha-value">0°</output><input type="range" id="sim-alpha" min="0" max="359" value="0"></label>
+                <label>Inclinación frontal <output id="sim-beta-value">0°</output><input type="range" id="sim-beta" min="-60" max="60" value="0"></label>
+                <label>Inclinación lateral <output id="sim-gamma-value">0°</output><input type="range" id="sim-gamma" min="-60" max="60" value="0"></label>
                 <label>Acel. X <output id="sim-x-value">0 m/s²</output><input type="range" id="sim-x" min="-15" max="15" step="0.1" value="0"></label>
                 <label>Acel. Y <output id="sim-y-value">0 m/s²</output><input type="range" id="sim-y" min="-15" max="15" step="0.1" value="0"></label>
                 <label>Acel. Z <output id="sim-z-value">0 m/s²</output><input type="range" id="sim-z" min="-15" max="15" step="0.1" value="0"></label>
@@ -188,8 +188,10 @@
       <ol>
         <li>Activa sensores con el teléfono en vertical, o activa el simulador.</li>
         <li>Sostén el teléfono en una postura cómoda y pulsa Calibrar. Mantenlo quieto hasta fijar el neutral.</li>
-        <li>Mantén habilitación y prueba una inclinación. Combina beta y gamma para una diagonal. Gira en neutral para luces o velocidad.</li>
-        <li>Vuelve a neutral entre funciones. Suelta habilitación para desarmar o pulsa DETENER.</li>
+        <li>Mantén habilitación. Aleja de ti el borde superior para avanzar o acércalo para retroceder. Inclínalo hacia un lado para girar. Combina ambas inclinaciones para una diagonal.</li>
+        <li>Desde neutral, mantén el teléfono erguido y cambia hacia dónde apunta la pantalla. Gira a la izquierda para luces o a la derecha para velocidad.</li>
+        <li>Sacude brevemente hacia arriba y frena para el claxon. Haz el gesto hacia abajo para detener.</li>
+        <li>Vuelve a neutral entre funciones. Puedes usar los botones táctiles, soltar habilitación o pulsar DETENER.</li>
       </ol>
     </details>
   </main>

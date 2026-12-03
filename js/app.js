@@ -1,5 +1,6 @@
 import { COMMANDS, CONFIG, STOP } from './config.js';
 import { OrientationEngine } from './orientation-engine.js';
+import { simulatedAngles, simulatorControls } from './rotation.js';
 import { SensorManager, portraitScreen } from './sensor-manager.js';
 import { ShakeEngine, simulatedAcceleration } from './shake-engine.js';
 import { arbitrate, CommandController, localAdapter } from './command-controller.js';
@@ -211,7 +212,7 @@ function simulate(now) {
     const label = value + (axis.length > 1 ? '°' : ' m/s²');
     if (output.textContent !== label) output.textContent = label;
   }
-  const sample = { ...values, at: now };
+  const sample = { ...simulatedAngles(values), at: now };
   acceptOrientation(sample, now, false);
   const profile = simShake && simulatedAcceleration(simShake.direction, now - simShake.at, sample);
   if (!profile) simShake = null;
@@ -304,7 +305,8 @@ byId('simulator').addEventListener('toggle', event => {
   event.target.querySelector('.summary-action').firstChild.nodeValue = event.target.open ? 'Cerrar ' : 'Abrir ';
 });
 byId('sim-neutral').addEventListener('click', () => {
-  for (const [axis, input] of Object.entries(simInputs)) input.value = Math.round(orientationEngine.neutral?.[axis] ?? 0) % 360;
+  const values = simulatorControls(orientationEngine.neutral);
+  for (const [axis, input] of Object.entries(simInputs)) input.value = values[axis] ?? 0;
 });
 for (const button of document.querySelectorAll('[data-shake]')) {
   button.addEventListener('click', () => {

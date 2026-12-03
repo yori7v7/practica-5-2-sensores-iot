@@ -321,7 +321,7 @@ for (const cause of ['giro de pantalla', 'lectura inválida']) {
     await page.getByRole('button', { name: 'Calibrar' }).click();
     await expect(gesture(page)).toHaveText('Neutral');
     await page.keyboard.down('h');
-    await page.evaluate(() => { window.testBeta = 30; });
+    await page.evaluate(() => { window.testBeta = -30; });
     await expect(command(page)).toHaveText('AVANZAR · Local');
 
     if (cause === 'giro de pantalla') {

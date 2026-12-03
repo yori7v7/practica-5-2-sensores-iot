@@ -48,3 +48,28 @@ La comprobación de contexto, disponibilidad de la API y pantalla vertical se re
 Las cinco regresiones cubren la pantalla horizontal nativa de Chrome con clics, dos arrastres con H y DETENER, el retorno tras un permiso denegado o falta de muestras, y el paso al simulador después de un giro o una lectura física inválida. Las dos últimas usan eventos sintéticos de dispositivo. No hubo pruebas con sensores físicos ni cambios en el motor de sacudidas o su configuración.
 
 Resultado final en Windows con Chrome 158.0.8127.107 y Playwright 1.65.2. Node aprobó **31 de 31**. Playwright aprobó **26 de 26** en la ejecución completa con `npm.cmd run test:browser -- --workers=1`. En una ejecución anterior con dos procesos, la prueba existente de sacudida simulada agotó el tiempo esperando CLAXON. El registro mostró inicio de reconocimiento y vuelta a reposo. Ese caso pasó en la ejecución final.
+
+## Ajuste tras la primera prueba en un POCO F3
+
+**Observación del usuario sobre `efdcf20`.** La captura y el reconocimiento inicial funcionaron con calibración vertical. Alejar el borde superior producía RETROCEDER y acercarlo producía AVANZAR. Izquierda y derecha tenían el sentido esperado. Las diagonales eran difíciles y el dibujo amplificaba movimientos pequeños. El usuario aún no había evaluado individualmente giro ni sacudida. No se registró una serie de muestras del POCO F3.
+
+El motor anterior restaba tres ángulos de Euler por separado y exigía superar 10° en cada eje para una diagonal simétrica. Eso equivale a unos 14.1° de inclinación total en esa trayectoria. La convención W3C Z–X′–Y″ pierde un grado de libertad de la representación cerca de beta ±90°. Alpha y gamma pueden redistribuir el mismo giro mundial y sus diferencias independientes pueden aparentar un conflicto. [Device Orientation and Motion](https://www.w3.org/TR/orientation-event/#device-orientation)
+
+El motor promedia cuaterniones de una ventana estable y calcula la rotación relativa a ese neutral. Separa el giro sobre el eje vertical mundial de la inclinación horizontal. Proyecta esta última en los ejes horizontales del teléfono calibrado. El giro negativo alrededor de la derecha del neutral corresponde a alejar el borde superior. La inclinación lateral sigue el sentido de ese borde. Un rumbo a izquierda activa LUCES y uno a derecha, VELOCIDAD. Si giro e inclinación superan sus respectivos umbrales a la vez, el controlador aplica DETENER. Una postura extrema con separación indeterminada se trata como conflicto.
+
+| Parámetro | Valor de esta revisión |
+| --- | --- |
+| Inclinación total de entrada y salida | 10° y 7°, aplicados al radio del vector |
+| Sectores e histéresis | Ocho de 45° con retención de 6° más allá del borde |
+| Giro de entrada y salida | 15° y 12° |
+| Estabilidad y tolerancia de calibración | 250 ms y 3° de distancia angular entre posturas |
+| Teléfono gráfico | Sin offsets. Amortiguación de 95 ms, ganancia de 0.5 y límites de 22° de inclinación y 20° de giro |
+
+Las regresiones generan muestras sintéticas para representar los sentidos frontal y lateral, equivalencias al cruzar ±90°, el cruce 359°/0°, ruido, límites e histéresis, y las cuatro diagonales con 8° en cada componente. En Chrome se verifican las lecturas originales junto con el gesto, la ausencia de duplicados auxiliares y DETENER por conflicto, además de la posición gráfica recta y la ayuda en móvil. Se conserva la prueba de sacudida con gravedad sobre Y a 90° y la prueba CSP. El motor de sacudidas, los umbrales, el catálogo y la telemetría física original permanecen intactos.
+
+| Suite | Aprobadas | Fallidas | Omitidas |
+| --- | ---: | ---: | ---: |
+| Node | 38 | 0 | 0 |
+| Playwright en Chrome, con un proceso | 29 | 0 | 0 |
+
+Se ejecutaron las 57 pruebas previas y 10 regresiones nuevas. El resultado de esta revisión corresponde a pruebas automatizadas con datos sintéticos. Queda pendiente repetir las inclinaciones, los giros y las sacudidas en el teléfono.

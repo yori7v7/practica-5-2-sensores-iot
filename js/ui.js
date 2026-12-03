@@ -1,6 +1,7 @@
 import { COMMANDS, CONFIG, STOP } from './config.js';
 import { API_STATUS } from './api-client.js';
 import { WSS_STATUS } from './ws-client.js';
+import { circularDifference } from './rotation.js';
 
 export const byId = id => document.getElementById(id);
 
@@ -68,14 +69,26 @@ export class ControlView {
   orientation(sample, result, neutral) {
     for (const [axis, node] of this.angles) write(node, fixed(sample?.[axis]));
     const relative = result?.relative;
-    write(byId('heading-value'), relative ? fixed(relative.alpha, 0) + '°' : '—');
+    write(byId('heading-value'), relative ? fixed(relative.heading, 0) + '°' : '—');
     write(byId('neutral-value'), neutral
       ? `α ${fixed(neutral.alpha, 0)}° · β ${fixed(neutral.beta, 0)}° · γ ${fixed(neutral.gamma, 0)}°` : 'Sin calibrar');
-    const clamp = value => Math.max(-45, Math.min(45, value ?? 0));
-    this.phone.style.setProperty('--pitch', clamp(relative?.beta) + 'deg');
-    this.phone.style.setProperty('--roll', clamp(relative?.gamma) + 'deg');
-    this.phone.style.setProperty('--twist', clamp(relative?.alpha) + 'deg');
-    this.compass.style.setProperty('--heading', (relative?.alpha ?? 0) + 'deg');
+    this.drawPhone(result?.kind === 'neutral' ? null : result?.pose, sample?.at);
+    this.compass.style.setProperty('--heading', (relative?.heading ?? 0) + 'deg');
+  }
+
+  drawPhone(target, at) {
+    const { visualTimeMs, visualGain, visualTiltLimit, visualTurnLimit, updateMs } = CONFIG;
+    const previous = this.phonePose ?? { at: at - updateMs, forward: 0, right: 0, heading: 0 };
+    const weight = 1 - Math.exp(-Math.max(0, at - previous.at) / visualTimeMs);
+    const damp = axis => previous[axis] + (target[axis] - previous[axis]) * weight;
+    const pose = target && Number.isFinite(at) ? { at, forward: damp('forward'), right: damp('right'),
+      heading: circularDifference(previous.heading + circularDifference(target.heading, previous.heading) * weight, 0) }
+      : { at, forward: 0, right: 0, heading: 0 };
+    this.phonePose = Number.isFinite(at) ? pose : null;
+    const degrees = (value, limit) => Math.max(-limit, Math.min(limit, value * visualGain)).toFixed(2) + 'deg';
+    this.phone.style.setProperty('--pitch', degrees(pose.forward, visualTiltLimit));
+    this.phone.style.setProperty('--roll', degrees(pose.right, visualTiltLimit));
+    this.phone.style.setProperty('--yaw', degrees(pose.heading, visualTurnLimit));
   }
 
   motion(data, detail) {

@@ -49,17 +49,22 @@ export class SensorManager {
     this.onStatus(state, description);
   }
 
+  activationIssue() {
+    const platform = this.platform;
+    if (!platform.isSecureContext) return 'Los sensores requieren un contexto seguro. Puedes usar el simulador.';
+    if (!platform.DeviceOrientationEvent) return 'Este navegador no ofrece sensores de orientación. Puedes usar el simulador.';
+    if (!portraitScreen(platform)) return 'Los sensores físicos requieren pantalla vertical. En horizontal puedes usar el simulador.';
+    return null;
+  }
+
   async activate() {
     if (this.state !== 'off') return;
+    const issue = this.activationIssue();
+    if (issue) {
+      this.status('off', issue);
+      return;
+    }
     const platform = this.platform;
-    if (!platform.isSecureContext || !platform.DeviceOrientationEvent) {
-      this.status('off', 'Orientación requiere un navegador con sensores y contexto seguro.');
-      return;
-    }
-    if (!portraitScreen(platform)) {
-      this.status('off', 'Coloca el teléfono en vertical para activar sensores.');
-      return;
-    }
     const generation = ++this.generation;
     const listeners = new AbortController();
     this.listeners = listeners;

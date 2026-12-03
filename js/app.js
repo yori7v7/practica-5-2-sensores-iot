@@ -16,6 +16,7 @@ const controls = new CommandController({
 const simInputs = Object.fromEntries(['alpha', 'beta', 'gamma', 'x', 'y', 'z'].map(axis => [axis, byId('sim-' + axis)]));
 const pressedDirections = new Set();
 let simulation = false;
+let startingSensorsFrom = null;
 let orientation = null;
 let lastSample = null;
 let hold = null;
@@ -142,6 +143,14 @@ function invalidOrientation(reason) {
 const sensors = new SensorManager({
   onStatus: (state, detail) => {
     if (!simulation) view.sensor(state, detail);
+    if (state === 'active') startingSensorsFrom = null;
+    if (state === 'off' && startingSensorsFrom !== null) {
+      const resumeSimulation = startingSensorsFrom === 'simulation';
+      startingSensorsFrom = null;
+      if (resumeSimulation) switchSource(true);
+      offerSimulator(detail);
+      return;
+    }
     if (state === 'off' && lastSample !== null && !simulation) {
       clearOrientation();
       disarm(detail);
@@ -177,8 +186,9 @@ function acceptMotion(data, detail, at, now) {
 }
 
 function switchSource(sim) {
+  startingSensorsFrom = null;
   disarm('Cambio de fuente.');
-  sensors.deactivate();
+  if (sensors.state !== 'off') sensors.deactivate();
   clearOrientation();
   simulation = sim;
   view.setSource(sim);
@@ -187,6 +197,11 @@ function switchSource(sim) {
   view.shake(shakeResult, sim);
   view.log(sim ? 'Simulación de escritorio activada.' : 'Fuente de sensores seleccionada.');
   if (sim) simulate(clock());
+}
+
+function offerSimulator(detail) {
+  byId('simulator').open = true;
+  view.hint(detail);
 }
 
 function simulate(now) {
@@ -251,8 +266,15 @@ function startPulse(code) {
 }
 
 byId('sensors').addEventListener('click', () => {
-  if (simulation) switchSource(false);
   if (sensors.state === 'off') {
+    const issue = sensors.activationIssue();
+    if (issue) {
+      offerSimulator(issue);
+      return;
+    }
+    const previousSource = simulation ? 'simulation' : 'idle';
+    if (simulation) switchSource(false);
+    startingSensorsFrom = previousSource;
     void sensors.activate().catch(() => {
       sensors.deactivate('No se pudieron iniciar los sensores. Puedes usar el simulador.');
     });
@@ -260,8 +282,8 @@ byId('sensors').addEventListener('click', () => {
   }
   const message = ['pending', 'waiting'].includes(sensors.state) ? 'Activación cancelada.' : 'Sensores desactivados.';
   disarm(message);
-  sensors.deactivate(message + ' Puedes activar el simulador.');
   clearOrientation();
+  sensors.deactivate(message + ' Puedes activar el simulador.');
   view.log(message);
 });
 
@@ -333,10 +355,11 @@ window.addEventListener('keyup', event => {
 }, true);
 
 function screenChanged() {
+  if (!simulation && sensors.state === 'off') return;
   disarm('Cambió la orientación de pantalla.');
   if (!simulation) {
-    sensors.deactivate('Pantalla girada. Activa los sensores en vertical.');
     clearOrientation();
+    sensors.deactivate('Pantalla girada. Activa los sensores en vertical o usa el simulador.');
   }
   view.log('Pantalla girada. Control desarmado.');
 }

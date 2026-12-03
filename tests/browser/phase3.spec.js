@@ -18,7 +18,7 @@ async function enableSimulation(page) {
 
 async function prepareDesktop(page, mode) {
   await page.addInitScript(mode => {
-    Object.defineProperty(screen.orientation, 'type', { value: 'portrait-primary' });
+    Object.defineProperty(screen.orientation, 'type', { value: 'portrait-primary', configurable: true });
     for (const name of ['deviceorientation', 'devicemotion']) {
       addEventListener(name, event => { if (event.isTrusted) event.stopImmediatePropagation(); }, true);
     }
@@ -38,6 +38,18 @@ async function prepareDesktop(page, mode) {
     }
   }, mode);
   await page.goto('./');
+}
+
+async function dragForward(page) {
+  const slider = page.locator('#sim-beta');
+  await slider.scrollIntoViewIfNeeded();
+  const { x, y, width, height } = await slider.boundingBox();
+  await page.mouse.move(x + width / 2, y + height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x + width * 0.82, y + height / 2, { steps: 12 });
+  await page.mouse.up();
+  await expect(slider).toBeFocused();
+  expect(Number(await slider.inputValue())).toBeGreaterThan(25);
 }
 
 test('H sostenida y repetida permite arrastrar el deslizador con el ratón y detener al soltar', async ({ page }) => {
@@ -122,7 +134,7 @@ test('permiso de Motion pendiente permite orientación y cambiar directamente al
 });
 
 for (const [mode, detail] of [
-  ['missing', 'contexto seguro'], ['denied', 'Permiso de orientación denegado'],
+  ['missing', 'no ofrece sensores de orientación'], ['denied', 'Permiso de orientación denegado'],
   ['error', 'Permiso de orientación denegado'], ['listener-error', 'No se pudieron iniciar los sensores'],
 ]) {
   test(`recupera el simulador tras fallo de activación ${mode}`, async ({ page }) => {
@@ -230,3 +242,107 @@ test('eventos sintéticos con gravedad y teléfono vertical confirman STOP tras 
   await page.keyboard.up('h');
   expect(await codes(page)).toEqual([0]);
 });
+
+test('Chrome horizontal mantiene STOP y el simulador tras rechazar sensores físicos', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('./');
+  expect(await page.evaluate(() => screen.orientation.type)).toMatch(/^landscape/);
+
+  const sensors = page.getByRole('button', { name: 'Activar sensores' });
+  await sensors.click();
+  await expect(hint(page)).toContainText('En horizontal puedes usar el simulador');
+  await expect(page.getByRole('button', { name: 'Activar simulación' })).toBeVisible();
+  await page.getByRole('button', { name: 'DETENER', exact: true }).click();
+  expect(await codes(page)).toEqual([0]);
+
+  await enableSimulation(page);
+  await page.keyboard.down('h');
+  await dragForward(page);
+  await expect(command(page)).toHaveText('AVANZAR · Local');
+  await sensors.click();
+  await expect(page.locator('#sim-fields')).toBeEnabled();
+  await expect(page.locator('#enable')).toHaveAttribute('aria-pressed', 'true');
+  expect(await codes(page)).toEqual([0, 1]);
+  await page.keyboard.up('h');
+  expect(await codes(page)).toEqual([0, 1, 0]);
+
+  await page.getByRole('button', { name: 'Centrar valores' }).click();
+  await expect(gesture(page)).toHaveText('Neutral');
+  await page.keyboard.down('h');
+  await dragForward(page);
+  await expect(command(page)).toHaveText('AVANZAR · Local');
+  await page.keyboard.press('Escape');
+  await page.keyboard.up('h');
+  expect(await codes(page)).toEqual([0, 1, 0, 1, 0]);
+  expect(errors).toEqual([]);
+});
+
+for (const [mode, detail] of [
+  ['denied', 'Permiso de orientación denegado'],
+  ['no-events', 'No se recibieron muestras válidas'],
+]) {
+  test(`un intento físico fallido (${mode}) restaura el simulador sin rearmar`, async ({ page }) => {
+    await prepareDesktop(page, mode);
+    await enableSimulation(page);
+    await page.keyboard.down('h');
+    await dragForward(page);
+    await expect(command(page)).toHaveText('AVANZAR · Local');
+    await page.getByRole('button', { name: 'Activar sensores' }).click();
+    await expect(hint(page)).toContainText(detail);
+    await expect(page.locator('#sensor-status')).toHaveText('Simulados');
+    await expect(page.locator('#sim-fields')).toBeEnabled();
+    await expect(page.locator('#enable')).toHaveAttribute('aria-pressed', 'false');
+    await page.keyboard.up('h');
+    expect(await codes(page)).toEqual([1, 0]);
+
+    await page.getByRole('button', { name: 'Centrar valores' }).click();
+    await page.getByRole('button', { name: 'Calibrar' }).click();
+    await expect(gesture(page)).toHaveText('Neutral');
+    await page.keyboard.down('h');
+    await dragForward(page);
+    await expect(command(page)).toHaveText('AVANZAR · Local');
+    await page.keyboard.up('h');
+    expect(await codes(page)).toEqual([1, 0, 1, 0]);
+  });
+}
+
+for (const cause of ['giro de pantalla', 'lectura inválida']) {
+  test(`${cause} detiene el control físico y permite operar el simulador`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await prepareDesktop(page, 'no-events');
+    await page.getByRole('button', { name: 'Activar sensores' }).click();
+    await page.evaluate(() => {
+      window.testBeta = 0;
+      setInterval(() => dispatchEvent(new DeviceOrientationEvent('deviceorientation',
+        { alpha: 0, beta: window.testBeta, gamma: 0 })), 50);
+    });
+    await page.getByRole('button', { name: 'Calibrar' }).click();
+    await expect(gesture(page)).toHaveText('Neutral');
+    await page.keyboard.down('h');
+    await page.evaluate(() => { window.testBeta = 30; });
+    await expect(command(page)).toHaveText('AVANZAR · Local');
+
+    if (cause === 'giro de pantalla') {
+      await page.evaluate(() => {
+        Object.defineProperty(screen.orientation, 'type', { value: 'landscape-primary' });
+        screen.orientation.dispatchEvent(new Event('change'));
+      });
+      await expect(page.locator('#sensor-status')).toHaveText('Desactivados');
+    } else {
+      await page.evaluate(() => { window.testBeta = null; });
+      await expect(page.locator('#state-badge')).toHaveText('Error');
+    }
+    await expect(page.locator('#enable')).toHaveAttribute('aria-pressed', 'false');
+    await expect(command(page)).toHaveText('DETENER · Local');
+    await page.keyboard.up('h');
+
+    await enableSimulation(page);
+    await page.keyboard.down('h');
+    await dragForward(page);
+    await expect(command(page)).toHaveText('AVANZAR · Local');
+    await page.keyboard.up('h');
+    expect(await codes(page)).toEqual([1, 0, 1, 0]);
+  });
+}

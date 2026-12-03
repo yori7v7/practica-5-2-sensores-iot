@@ -38,3 +38,13 @@ El candidato necesita dos muestras de impulso inicial de al menos 5 m/s² y dos 
 | Playwright | Suite anterior, arrastre con H y foco, cancelación y permisos tardíos, APIs y excepciones, escritorio sin muestras, nulos, exclusión de fuentes, neutral después de sacudida y STOP | 21 | 0 | 0 |
 
 Se conserva el diseño de la Fase 2. El texto de estado de sacudidas se ajustó para conservar DETENER dentro del viewport móvil comprobado. El bloqueo de Fetch y WebSocket se verificó con sondas de loopback. Los perfiles sintéticos validan la lógica en Chrome, incluida una postura de 90° con aceleración sobre Y. Los umbrales, los permisos y la cadencia en teléfonos Android e iOS siguen pendientes de validación física. La aplicación deshabilita el reconocimiento de sacudidas cuando la calidad de las señales es insuficiente.
+
+## Selección de fuente en escritorio horizontal
+
+En el commit `eaa7d95`, Chrome 158 de escritorio a 1280 × 720 informó `landscape-primary` y expuso `DeviceOrientationEvent`. El intento de activar sensores mostró el aviso de pantalla vertical. Desde una simulación calibrada, el intento apagó el simulador antes de que el gestor rechazara la orientación. Después del rechazo, el ratón ya no movió el deslizador, la tecla H no pudo armar y DETENER siguió operativo. El navegador no reportó excepciones de JavaScript.
+
+La comprobación de contexto, disponibilidad de la API y pantalla vertical se realiza antes de abandonar la fuente actual. Un rechazo previo informa el motivo y abre el panel del simulador. Si ya estaba activo, conserva sus valores y calibración. Si se inicia un cambio válido pero falla el permiso o la primera muestra, se recupera el simulador anterior desarmado, con calibración manual. Cuando se reciben muestras físicas válidas, el cambio queda confirmado. Girar mientras se opera con sensores físicos aún desarma y emite DETENER ante un movimiento activo.
+
+Las cinco regresiones cubren la pantalla horizontal nativa de Chrome con clics, dos arrastres con H y DETENER, el retorno tras un permiso denegado o falta de muestras, y el paso al simulador después de un giro o una lectura física inválida. Las dos últimas usan eventos sintéticos de dispositivo. No hubo pruebas con sensores físicos ni cambios en el motor de sacudidas o su configuración.
+
+Resultado final en Windows con Chrome 158.0.8127.107 y Playwright 1.65.2. Node aprobó **31 de 31**. Playwright aprobó **26 de 26** en la ejecución completa con `npm.cmd run test:browser -- --workers=1`. En una ejecución anterior con dos procesos, la prueba existente de sacudida simulada agotó el tiempo esperando CLAXON. El registro mostró inicio de reconocimiento y vuelta a reposo. Ese caso pasó en la ejecución final.

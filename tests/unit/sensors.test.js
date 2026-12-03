@@ -66,7 +66,7 @@ test('observa tiempo monotónico y caducidad, conserva nulos', async () => {
   advance(621);
   manager.check();
   assert.equal(angles.length, 1);
-  assert.equal(faults.length, 3);
+  assert.equal(faults.length, 2);
   assert.deepEqual(states, ['pending', 'waiting', 'active', 'invalid', 'stale']);
 });
 
@@ -80,4 +80,35 @@ test('separa aceleración lineal, gravedad y velocidad angular', () => {
     angularRate: { alpha: null, beta: null, gamma: null }, kind: 'with-gravity',
   });
   assert.equal(readMotion({}).kind, 'unavailable');
+});
+
+test('el plazo de permiso resuelve la activación aunque el navegador siga pendiente', async () => {
+  let grant;
+  const { manager, states, advance, dispatch, angles } = setup({
+    orientation: new Promise(resolve => { grant = resolve; }),
+  });
+  const activation = manager.activate();
+  advance(12101);
+  manager.check();
+  await activation;
+  grant('granted');
+  await Promise.resolve();
+  dispatch('deviceorientation', 12055, { alpha: 0, beta: 0, gamma: 0 });
+  assert.deepEqual(states, ['pending', 'off']);
+  assert.deepEqual(angles, []);
+});
+
+test('las muestras nulas nunca extienden el plazo de arranque', async () => {
+  const { manager, states, advance, dispatch, angles } = setup();
+  await manager.activate();
+  for (let at = 200; at <= 2200; at += 100) {
+    advance(at);
+    dispatch('deviceorientation', at, { alpha: null, beta: null, gamma: null });
+    manager.check();
+  }
+  assert.equal(manager.state, 'waiting');
+  advance(2300);
+  manager.check();
+  assert.deepEqual(states, ['pending', 'waiting', 'waiting', 'off']);
+  assert.deepEqual(angles, []);
 });

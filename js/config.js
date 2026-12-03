@@ -2,7 +2,11 @@ export const CONFIG = Object.freeze({
   tiltEnter: 10, tiltExit: 7, turnEnter: 15, turnExit: 12,
   stabilityMs: 250, neutralJitter: 3, filterWeight: 0.4,
   sampleMaxAgeMs: 500, sampleMaxGapMs: 500, updateMs: 50,
+  sensorInitialTimeoutMs: 2200, sensorPermissionTimeoutMs: 12000,
   shakeThreshold: 5, shakeMinMs: 100, shakeMaxMs: 300, shakeCooldownMs: 800,
+  shakeBrake: 3, shakeQuiet: 1.5, shakeRestMs: 150, shakeMaxLateral: 3.5,
+  shakeMaxAcceleration: 45, shakeMaxSkewMs: 120, shakeMaxGapMs: 100, shakeMaxTilt: 12,
+  shakeGravity: 9.80665, shakeGravityTolerance: 1.5,
   pulseMs: 500, logLimit: 40,
   // Validar estos signos en el teléfono durante el ensayo en vertical.
   signs: Object.freeze({ alphaRight: 1, betaForward: 1, gammaRight: 1 }),

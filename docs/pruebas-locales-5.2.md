@@ -1,6 +1,8 @@
 # Verificación local de la Actividad 5.2
 
-**2 de diciembre de 2026** · Windows · Node 24.22.0 · npm 11.19.1 · Playwright 1.65.2 · Chrome 158.0.8127.107.
+## Fase 2
+
+**2 de diciembre de 2026** · Windows · Node 24.22.0 · npm 11.19.1 · Playwright 1.65.2 · Chrome 158.0.8127.107 · commit `28d2dae`.
 
 | Suite | Esperado | Observado |
 | --- | --- | --- |
@@ -14,3 +16,25 @@ Se revisaron capturas de Chrome en escritorio a 1440 px, móvil a 390 px y simul
 El flujo de red comprobó que DEMO_ORIGINAL se registra solo en memoria, que los únicos recursos solicitados por la página son GET del sitio local y que tanto Fetch como WebSocket quedan bloqueados por CSP. Las sondas usaron URLs ficticias de loopback. Los indicadores conservaron API bloqueada, WSS sin conexión, RDS sin verificar y HTTP sin solicitud.
 
 Los eventos de orientación y aceleración fueron sintéticos en las pruebas del navegador. Se verificó la recepción de una lectura con gravedad y el desarme al caducar las muestras. Los permisos reales, los signos por dispositivo, el comportamiento con las señales inerciales físicas y la compatibilidad en navegadores iOS/Android quedan pendientes. La detección de sacudida real y la integración de producción quedan para intervenciones posteriores.
+
+## Fase 3
+
+**3 de diciembre de 2026** · Windows · Node 24.22.0 · npm 11.19.1 · Playwright 1.65.2 · Chrome 158.0.8127.107.
+
+### Diagnóstico de las incidencias
+
+- **H y arrastre.** Se instrumentaron `keydown`, repetición, `keyup`, foco, `pointerdown`, captura de puntero e `input` en el estable. En viewports de 1280 × 720, 960 × 650 y 390 × 844, el deslizador recibió los eventos y el arrastre funcionó. El estado reportado por el usuario quedó sin reproducir, por lo que su causa exacta sigue abierta. El código dejaba pasar la acción por defecto de H. Ahora el atajo la cancela en la fase de captura, ignora repeticiones para habilitar y atiende la liberación aunque el foco haya cambiado. El propio deslizador conserva sus Pointer Events y su comportamiento nativo. La regresión arrastra el control con el ratón, inyecta una repetición con el deslizador enfocado y verifica AVANZAR seguido de un solo DETENER al soltar H, incluso antes de soltar el ratón.
+- **Activar sensores.** Se reprodujeron un permiso de Motion pendiente que retenía Orientation en `Promise.allSettled` y una espera sin salida automática si faltaban muestras válidas. Una ráfaga de muestras nulas también repetía el tratamiento de error. El diagnóstico de Chrome mantuvo accesibles DETENER y el selector del simulador durante esos estados. No observé un overlay, una excepción sin controlar ni un bloqueo global del hilo. La corrección inicia Orientation al resolver su propio permiso, cancela el intento anterior al cambiar de fuente y separa el plazo del permiso (12 s) de la primera muestra válida (2.2 s). Las lecturas nulas no amplían el plazo. Los listeners se retiran de forma explícita y los resultados tardíos se invalidan por sesión.
+
+### Detector
+
+Se usa el producto punto con la vertical mundial expresada en los ejes del teléfono. En la convención W3C `Z–X′–Y″`, esa vertical es `(-cos β sin γ, sin β, cos β cos γ)`. El ángulo alpha no altera esta proyección. Para una entrada con gravedad se valida una ventana de reposo de 150 ms con al menos tres muestras, proyección cercana a 9.80665 m/s² y componente lateral baja. Solo entonces se estima el nivel de gravedad medido. El detector rechaza vectores incompletos, orientación desfasada más de 120 ms, huecos de aceleración de más de 100 ms, saturación, componente lateral alta o variación excesiva de postura durante el gesto. [W3C Device Orientation and Motion](https://www.w3.org/TR/orientation-event/)
+
+El candidato necesita dos muestras de impulso inicial de al menos 5 m/s² y dos de signo contrario de al menos 3 m/s² para corroborar el frenado. El frenado se comprueba entre 100 y 300 ms desde el comienzo del impulso. El signo inicial elige CLAXON o DETENER. El bloqueo de 800 ms, el reposo posterior y la espera de neutral limitan rebotes y duplicados. La inclinación y el giro quedan suspendidos durante la evaluación. Los perfiles sintéticos de los botones pasan por el mismo detector que el sensor; el pulso local de confirmación dura 500 ms.
+
+| Suite | Casos | Aprobadas | Fallidas | Omitidas |
+| --- | --- | ---: | ---: | ---: |
+| Node | Orientación, control, permisos y expiración, proyección en distintos marcos, gravedad, umbrales, frenado, reposo y movimientos cotidianos sintéticos | 31 | 0 | 0 |
+| Playwright | Suite anterior, arrastre con H y foco, cancelación y permisos tardíos, APIs y excepciones, escritorio sin muestras, nulos, exclusión de fuentes, neutral después de sacudida y STOP | 21 | 0 | 0 |
+
+Se conserva el diseño de la Fase 2. El texto de estado de sacudidas se ajustó para conservar DETENER dentro del viewport móvil comprobado. El bloqueo de Fetch y WebSocket se verificó con sondas de loopback. Los perfiles sintéticos validan la lógica en Chrome, incluida una postura de 90° con aceleración sobre Y. Los umbrales, los permisos y la cadencia en teléfonos Android e iOS siguen pendientes de validación física. La aplicación deshabilita el reconocimiento de sacudidas cuando la calidad de las señales es insuficiente.

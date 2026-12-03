@@ -1,7 +1,135 @@
 import { CONFIG, SHAKE_COMMANDS } from './config.js';
+import { validAngles } from './orientation-engine.js';
 
-// Preparado para alimentar el árbitro con un botón, independientemente del sensor.
-export function simulatedShake(direction, at) {
-  if (!Object.hasOwn(SHAKE_COMMANDS, direction) || !Number.isFinite(at)) return null;
-  return { code: SHAKE_COMMANDS[direction], until: at + CONFIG.pulseMs };
+const rad = degrees => degrees * Math.PI / 180;
+const axes = ['x', 'y', 'z'];
+const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
+const norm = a => Math.hypot(a.x, a.y, a.z);
+
+// Fila Z de Rz(alpha) Rx(beta) Ry(gamma), expresada en el marco del teléfono.
+export function worldUp(orientation) {
+  if (!validAngles(orientation)) return null;
+  const beta = rad(orientation.beta);
+  const gamma = rad(orientation.gamma);
+  return { x: -Math.cos(beta) * Math.sin(gamma), y: Math.sin(beta), z: Math.cos(beta) * Math.cos(gamma) };
+}
+
+export class ShakeEngine {
+  constructor(config = CONFIG) {
+    this.config = config;
+    this.reset();
+  }
+
+  reset() {
+    this.lastAt = -Infinity;
+    this.cooldownUntil = -Infinity;
+    this.invalidate();
+  }
+
+  invalidate() {
+    this.kind = null;
+    this.gravity = null;
+    this.interrupt();
+    return { state: 'unavailable', vertical: null };
+  }
+
+  interrupt() {
+    this.rest = null;
+    this.candidate = null;
+  }
+
+  expire(now) {
+    if (this.kind && now - this.lastAt > this.config.shakeMaxGapMs) return this.invalidate();
+    if (!this.candidate || now - this.candidate.at <= this.config.shakeMaxMs) return null;
+    this.interrupt();
+    return { state: 'resting', vertical: null };
+  }
+
+  stationary(up, at, projected, quiet) {
+    if (!quiet) {
+      this.rest = null;
+      return false;
+    }
+    if (!this.rest || dot(up, this.rest.up) < Math.cos(rad(this.config.shakeMaxTilt))) {
+      this.rest = { up, at, mean: projected, count: 1 };
+      return false;
+    }
+    this.rest.count++;
+    this.rest.mean += (projected - this.rest.mean) / this.rest.count;
+    this.rest.ready = this.rest.count >= 3 && at - this.rest.at >= this.config.shakeRestMs;
+    return this.rest.ready;
+  }
+
+  update(sample, orientation, now) {
+    const c = this.config;
+    const { at, acceleration, kind } = sample ?? {};
+    const up = worldUp(orientation);
+    if (!up || !['linear', 'with-gravity'].includes(kind) || !Number.isFinite(now) ||
+      !Number.isFinite(at) || at > now || now - at > c.shakeMaxSkewMs || at <= this.lastAt ||
+      !Number.isFinite(orientation.at) || orientation.at > at || at - orientation.at > c.shakeMaxSkewMs ||
+      !axes.every(axis => Number.isFinite(acceleration?.[axis])) || norm(acceleration) > c.shakeMaxAcceleration) {
+      return this.invalidate();
+    }
+    if (kind !== this.kind || at - this.lastAt > c.shakeMaxGapMs) this.invalidate();
+    this.kind = kind;
+    this.lastAt = at;
+
+    const projected = dot(acceleration, up);
+    const lateral = Math.sqrt(Math.max(0, dot(acceleration, acceleration) - projected ** 2));
+    if (kind === 'with-gravity' && this.gravity === null) {
+      if (this.stationary(up, at, projected,
+        Math.abs(projected - c.shakeGravity) <= c.shakeGravityTolerance && lateral <= c.shakeQuiet)) {
+        this.gravity = this.rest.mean;
+      } else return { state: 'gravity', vertical: null };
+    }
+    const vertical = projected - (this.gravity ?? 0);
+    if (at < this.cooldownUntil) return { state: 'cooldown', vertical };
+
+    if (this.candidate) {
+      const result = this.track(up, vertical, lateral, at);
+      if (result) return result;
+    } else {
+      const ready = this.rest?.ready &&
+        dot(up, this.rest.up) >= Math.cos(rad(c.shakeMaxTilt));
+      if (ready && Math.abs(vertical) >= c.shakeThreshold && lateral <= c.shakeMaxLateral) {
+        this.candidate = { at, up, sign: Math.sign(vertical), impulse: 1, brake: 0 };
+        this.rest = null;
+        return { state: 'tracking', vertical };
+      }
+    }
+    const quiet = Math.abs(vertical) <= c.shakeQuiet && lateral <= c.shakeQuiet;
+    return { state: this.stationary(up, at, projected, quiet) ? 'ready' : 'resting', vertical };
+  }
+
+  track(up, vertical, lateral, at) {
+    const c = this.config;
+    const candidate = this.candidate;
+    const elapsed = at - candidate.at;
+    const signed = candidate.sign * vertical;
+    const aligned = dot(up, candidate.up) >= Math.cos(rad(c.shakeMaxTilt)) && lateral <= c.shakeMaxLateral;
+    const braking = signed <= -c.shakeBrake;
+    if (!aligned || elapsed > c.shakeMaxMs ||
+      (braking && (elapsed < c.shakeMinMs || candidate.impulse < 2)) ||
+      (candidate.brake && signed >= c.shakeThreshold)) {
+      this.interrupt();
+      return null;
+    }
+    if (signed >= c.shakeThreshold) candidate.impulse++;
+    candidate.brake = braking ? candidate.brake + 1 : 0;
+    if (candidate.brake < 2) return { state: 'tracking', vertical };
+    const direction = candidate.sign > 0 ? 'up' : 'down';
+    this.interrupt();
+    this.cooldownUntil = at + c.shakeCooldownMs;
+    return { state: 'cooldown', vertical, event: { direction, code: SHAKE_COMMANDS[direction], at } };
+  }
+}
+
+// Los botones del simulador producen dos fases sintéticas. Las interpreta el mismo detector.
+export function simulatedAcceleration(direction, elapsed, orientation) {
+  if (!Object.hasOwn(SHAKE_COMMANDS, direction) || elapsed < 0 || elapsed >= 290) return null;
+  const up = worldUp(orientation);
+  if (!up) return null;
+  const first = direction === 'up' ? 7 : -7;
+  const vertical = elapsed < 105 ? first : elapsed < 160 ? 0 : -first;
+  return Object.fromEntries(axes.map(axis => [axis, up[axis] * vertical]));
 }

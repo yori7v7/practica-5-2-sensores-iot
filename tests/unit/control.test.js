@@ -2,7 +2,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { arbitrate, CommandController, localAdapter } from '../../js/command-controller.js';
 import { LOCAL_CODES } from '../../js/config.js';
-import { simulatedShake } from '../../js/shake-engine.js';
 
 const neutral = { kind: 'neutral', code: 0 };
 const candidate = code => ({ kind: 'candidate', code });
@@ -103,8 +102,13 @@ test('una interrupción o lectura inválida detiene sin recuperar el armado', ()
   assert.equal(controller.state, 'ERROR');
 });
 
-test('solo los botones simulan sacudidas válidas', () => {
-  assert.deepEqual(simulatedShake('up', 10), { code: 128, until: 510 });
-  assert.deepEqual(simulatedShake('down', 10), { code: 0, until: 510 });
-  assert.equal(simulatedShake('unknown', 10), null);
+test('una sacudida cancela la orientación y emite claxon una vez después del frenado', () => {
+  const { controller, events } = make();
+  controller.start(neutral, 0);
+  controller.update(candidate(1), 10);
+  controller.update(candidate(1), 260);
+  controller.update({ kind: 'suspended' }, 270);
+  controller.update({ kind: 'shake', code: 128 }, 400);
+  controller.update({ kind: 'shake', code: 128 }, 450);
+  assert.deepEqual(events, [1, 0, 128]);
 });

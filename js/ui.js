@@ -49,7 +49,8 @@ export class ControlView {
     const badge = byId('sensor-status');
     badge.dataset.tone = state;
     write(badge, sensorLabels[state]);
-    write(byId('sensors'), ['off', 'sim'].includes(state) ? 'Activar sensores' : 'Desactivar sensores');
+    write(byId('sensors'), ['off', 'sim'].includes(state) ? 'Activar sensores'
+      : ['pending', 'waiting'].includes(state) ? 'Cancelar activación' : 'Desactivar sensores');
     this.hint(detail);
   }
 
@@ -77,17 +78,31 @@ export class ControlView {
     this.compass.style.setProperty('--heading', (relative?.alpha ?? 0) + 'deg');
   }
 
-  motion(data, detail, simulation) {
+  motion(data, detail) {
     for (const [axis, node] of this.acceleration) write(node, fixed(data?.acceleration[axis], 2));
-    const label = data?.kind === 'linear' ? 'Aceleración lineal' : data?.kind === 'with-gravity'
-      ? 'Aceleración con gravedad' : 'Aceleración no disponible';
-    write(byId('motion-note'), simulation ? 'Datos simulados. Usa los botones para representar sacudidas.'
-      : (detail ?? (data ? label + '. ' : '')).trimEnd() + (detail || data ? ' ' : '') + 'Sacudidas reales pendientes.');
+    this.motionDetail = detail;
+    this.motionKind = data?.kind;
+  }
+
+  shake(result, simulation) {
+    const label = this.motionKind === 'linear' ? 'Acel. lineal' : this.motionKind === 'with-gravity'
+      ? 'Acel. con gravedad' : 'Sin aceleración';
+    const messages = {
+      unavailable: 'Sacudidas no disponibles', gravity: 'Validando gravedad',
+      resting: 'Esperando reposo', ready: 'Detector listo',
+      tracking: 'Impulso y frenado', cooldown: 'Pausa de sacudidas',
+    };
+    const prefix = simulation ? 'Datos simulados' : (this.motionDetail ?? label).replace(/\.$/, '');
+    const note = byId('motion-note');
+    note.dataset.shakeState = result.state;
+    const vertical = Number.isFinite(result.vertical) ? ' · Vertical ' + fixed(result.vertical) + ' m/s²' : '';
+    write(note, prefix + ' · ' + messages[result.state] + vertical);
   }
 
   intent(intent, active) {
     const labels = { invalid: 'Sin lectura válida', uncalibrated: 'Sin calibrar', calibrating: 'Calibrando',
-      neutral: 'Neutral', conflict: 'Conflicto · Detener', stop: 'Parada' };
+      neutral: 'Neutral', conflict: 'Conflicto · Detener', stop: intent?.direction === 'down' ? 'Sacudida descendente' : 'Parada',
+      shake: 'Sacudida ascendente', suspended: intent?.tracking ? 'Reconociendo sacudida' : 'Vuelve a neutral' };
     write(byId('gesture'), labels[intent?.kind] ?? COMMANDS[intent?.code]?.label ?? '—');
     for (const button of this.directions) {
       const code = Number(button.dataset.direction);

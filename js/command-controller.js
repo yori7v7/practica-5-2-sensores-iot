@@ -70,8 +70,8 @@ export class CommandController {
         { force: true });
       return;
     }
-    if (intent.kind === 'neutral') {
-      if (this.active !== null) this.emit(STOP, now, 'Posición neutral.');
+    if (intent.kind === 'neutral' || intent.kind === 'suspended') {
+      if (this.active !== null) this.emit(STOP, now, intent.kind === 'neutral' ? 'Posición neutral.' : 'Orientación suspendida por sacudida.');
       this.active = null;
       this.pending = null;
       this.discreteLatched = false;
@@ -79,7 +79,7 @@ export class CommandController {
       return;
     }
     const command = COMMANDS[intent.code];
-    if (intent.kind !== 'candidate' || !command || command.kind === 'stop' ||
+    if (!['candidate', 'shake'].includes(intent.kind) || !command || command.kind === 'stop' ||
       !this.available.has(command.code) || command.requires.some(code => !this.available.has(code))) {
       this.stop(now, 'Entrada o capacidad no disponible.', { error: true });
       return;
@@ -92,13 +92,15 @@ export class CommandController {
       this.stop(now, 'Vuelve a neutral antes de activar una función.', { force: true });
       return;
     }
-    if (this.pending?.code !== command.code) this.pending = { code: command.code, since: now };
-    if (now - this.pending.since < this.config.stabilityMs) return;
+    if (intent.kind !== 'shake') {
+      if (this.pending?.code !== command.code) this.pending = { code: command.code, since: now };
+      if (now - this.pending.since < this.config.stabilityMs) return;
+    }
     this.pending = null;
     this.active = command.code;
     this.discreteLatched = command.kind === 'discrete';
     this.setState('LOCAL');
-    this.emit(command.code, now, 'Transición local.');
+    this.emit(command.code, now, intent.kind === 'shake' ? 'Sacudida ascendente reconocida.' : 'Transición local.');
   }
 }
 

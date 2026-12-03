@@ -6,6 +6,12 @@ Alumno Diego Yorel Castelán Silva · Docente M.C. Víctor Manuel Pinedo Fernán
 
 La aplicación interpreta la orientación del teléfono y registra intenciones de control del Mini RC Forklift HJ2025-1D. Esta versión opera exclusivamente en modo local.
 
+## Publicación de prueba sensorial
+
+[Abrir IoT Sensor Control por HTTPS](https://yori7v7.github.io/practica-5-2-sensores-iot/). GitHub Pages publica la raíz de `main`. La aplicación corresponde a la [referencia estable `b560cea`](https://github.com/yori7v7/practica-5-2-sensores-iot/commit/b560ceaf4254e52f00f44d2ce2cbf615030cdc8d) y conserva la política `connect-src 'none'`.
+
+La publicación permite solicitar permisos desde **Activar sensores** y probar la lectura, la calibración y los gestos en un teléfono real. La validación humana en Android e iOS está pendiente. El simulador registra comandos solo en el navegador y la integración REST/WSS se reserva para una fase posterior.
+
 ## Iniciar en Windows
 
 Con Node.js 22 o posterior, ejecuta en PowerShell desde el directorio del proyecto.
@@ -69,4 +75,4 @@ La verificación de la Fase 3 obtuvo **31/31 pruebas Node y 21/21 pruebas Playwr
 
 ## Alcance siguiente
 
-Quedan pendientes la prueba física de signos, cadencia, permisos y falsos positivos con Android e iOS, y la reproducción del fallo de H en la laptop del usuario si reaparece. La autorización REST, la correlación WSS y la publicación se reservan para un ensayo posterior. La ficha académica y los contratos de auditoría siguen en [Fase 1](auditoria-contratos-5.2.md) y [Guía de Swagger y Postman](docs/preflight-manual-5.2.md).
+Quedan pendientes la prueba física de signos, cadencia, permisos y falsos positivos con Android e iOS, y la reproducción del fallo de H en la laptop del usuario si reaparece. La autorización REST y la correlación WSS se reservan para un ensayo posterior. La ficha académica y los contratos de auditoría siguen en [Fase 1](auditoria-contratos-5.2.md) y [Guía de Swagger y Postman](docs/preflight-manual-5.2.md).

@@ -8,7 +8,7 @@ La aplicación interpreta la orientación del teléfono y registra intenciones d
 
 ## Publicación de prueba sensorial
 
-[Abrir IoT Sensor Control por HTTPS](https://yori7v7.github.io/practica-5-2-sensores-iot/). GitHub Pages publica la raíz de `main`. La preparación asistida muestra ahora el estado de la habilitación, la postura medida y las condiciones pendientes. La aplicación conserva la política `connect-src 'none'`. [Revisión de respaldo `52da9f4`](https://github.com/yori7v7/practica-5-2-sensores-iot/commit/52da9f4df40909a873cec27376e8f77b20ab1ff0)
+[Abrir IoT Sensor Control por HTTPS](https://yori7v7.github.io/practica-5-2-sensores-iot/). GitHub Pages publica la raíz de `main`. El claxon asistido se prepara al invertir el teléfono y admite sacudidas en cualquier dirección. La aplicación conserva la política `connect-src 'none'`. [Revisión de respaldo `3e6e489`](https://github.com/yori7v7/practica-5-2-sensores-iot/commit/3e6e4897e8a2c23b205a6f8b89f88ec400d2029e)
 
 La publicación permite solicitar permisos desde **Activar sensores**. El claxon asistido queda pendiente de comprobación física. El simulador registra comandos solo en el navegador y la integración REST/WSS se reserva para una fase posterior.
 
@@ -51,7 +51,7 @@ El arranque de sensores puede cancelarse. La aplicación espera hasta 12 s por e
 | 16 | LUCES | Giro tipo volante antihorario o botón |
 | 32 | VELOCIDAD | Giro tipo volante horario o botón |
 | 64 | DEMO_ORIGINAL | Exclusivamente el botón local |
-| 128 | CLAXON | Sacudida descendente, sacudida asistida de ambos sentidos o botón |
+| 128 | CLAXON | Sacudida descendente en Estándar, Alta y Muy alta. En Asistido, sacudida tridimensional tras invertir el teléfono. El botón táctil sigue disponible. |
 
 La cruceta también permite sostener cualquiera de las ocho direcciones. Una diagonal se registra una sola vez con su código. Si coinciden dos familias de entrada, DETENER desarma el control. Luces, velocidad y claxon son transiciones discretas con neutral entre acciones.
 
@@ -69,12 +69,12 @@ Estándar exige dos muestras al umbral en cada fase. Alta y Muy alta exigen un p
 
 ### Claxon asistido
 
-1. En **Cómo usar el control → Sensibilidad del claxon**, selecciona **Asistido**. Desde neutral, mantén la habilitación con el teléfono erguido.
-2. Desvía el rumbo **20–35° a la derecha**, como una brújula, y mantén esa postura **250 ms**. Junto a la habilitación se muestran el rumbo filtrado que usa Asistido y las condiciones pendientes. Durante la preparación se detiene el desplazamiento activo y se suspenden las demás órdenes.
-3. Espera **Claxon preparado**. Tienes **2 s** para iniciar una sacudida breve en cualquiera de los dos sentidos, seguida de frenado. El detector admite aceleración lateral de hasta **8 m/s²** y cambios de postura de hasta **28°** durante el gesto.
-4. Vuelve a neutral, también en rumbo. El claxon dura **500 ms** y el control exige **250 ms** de neutral estable antes de admitir otras órdenes. El botón táctil de CLAXON sigue disponible durante el control normal.
+1. Usa **Fijar vertical** y selecciona **Cómo usar el control → Sensibilidad del claxon → Asistido**. Mantén la habilitación desde neutral.
+2. Gira físicamente el teléfono como un volante hasta dejar **la cámara frontal abajo**, por cualquiera de los dos lados. Mantén la inversión **250 ms**. Se admiten **±30°** alrededor de 180°. Una pausa deliberada cerca de 90° puede activar luces o velocidad.
+3. Espera **Claxon preparado**. Tienes **2 s** para iniciar una sacudida breve vertical, lateral o diagonal. El movimiento necesita un impulso seguido de frenado. Invertir el teléfono por sí solo no activa CLAXON.
+4. Comprueba **CLAXON → DETENER** y vuelve a neutral. El pulso dura **500 ms** y se requieren **250 ms** de neutral estable para recuperar el control.
 
-Asistido usa **2.5 m/s²** de impulso y **1.5 m/s²** de frenado. Requiere un pico y evidencia temporal acumulada en cada fase, con confirmación del frenado entre **100–300 ms**. El control espera el retorno a neutral después del pulso. Los perfiles Estándar, Alta y Muy alta conservan sus criterios.
+Asistido calcula el eje del impulso con la aceleración lineal tridimensional de al menos **2.5 m/s²** y exige frenado contrario de al menos **1.5 m/s²** sobre ese eje. Verifica evidencia temporal en ambas fases y admite el frenado entre **50–300 ms**. Se conservan el bloqueo de **800 ms**, la validación de gravedad, el máximo de **45 m/s²** en los datos recibidos y la sincronización. Estándar conserva su ventana de **100–300 ms** y Alta y Muy alta mantienen sus criterios anteriores.
 
 Si la preparación se bloquea o el gesto falla, abre **Cómo usar el control → Diagnóstico de gestos → Copiar resumen del intento**. El JSON separa el estado actual (`current`), el intento en curso (`activeAttempt`) y el historial del último intento cerrado (`lastAttempt`). Puedes copiar el estado aun sin un intento terminado. El historial conserva el perfil original, el resultado y hasta seis muestras recientes. **Copiar última traza guardada** exporta el registro extendido del historial. Ambos formatos se mantienen en la sesión local. Si el navegador restringe el portapapeles, la aplicación selecciona el texto para copiarlo manualmente.
 
@@ -98,8 +98,8 @@ npm.cmd run test:browser
 
 Playwright puede usar Chrome en su ubicación habitual de Windows. Si no hay un navegador disponible, instala el Chromium de Playwright con `npx.cmd playwright install chromium`. El servidor de prueba arranca automáticamente si el puerto está libre.
 
-Esta revisión aprobó 68 pruebas de Node y 47 de Playwright en Chrome. Las validaciones humanas comunicadas y las regresiones sintéticas se conservan en [Pruebas locales](docs/pruebas-locales-5.2.md).
+Esta revisión aprobó 70 pruebas de Node y 48 de Playwright en Chrome. Las validaciones humanas comunicadas y las regresiones sintéticas se conservan en [Pruebas locales](docs/pruebas-locales-5.2.md).
 
 ## Alcance siguiente
 
-Queda pendiente confirmar en el POCO F3 la coincidencia entre la postura del indicador y la preparación, además de la sacudida asistida y el retorno a neutral. La autorización REST y la correlación WSS se reservan para un ensayo posterior. La ficha académica y los contratos de auditoría siguen en [Fase 1](auditoria-contratos-5.2.md) y [Guía de Swagger y Postman](docs/preflight-manual-5.2.md).
+Queda pendiente confirmar en el POCO F3 la inversión por ambos lados, la sacudida tridimensional, el paso por 90° y el retorno a neutral. La autorización REST y la correlación WSS se reservan para un ensayo posterior. La ficha académica y los contratos de auditoría siguen en [Fase 1](auditoria-contratos-5.2.md) y [Guía de Swagger y Postman](docs/preflight-manual-5.2.md).

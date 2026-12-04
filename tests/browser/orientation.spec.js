@@ -273,7 +273,7 @@ test('el selector desarma con un solo STOP y Muy alta conserva las ocho direccio
   expect(await codes(page)).toEqual([1, 0, 1, 0, 9, 0, 8, 0, 10, 0, 2, 0, 6, 0, 4, 0, 5, 0]);
 });
 
-test('Asistido detiene primero, reserva el rumbo para claxon y exige volver a neutral', async ({ page }) => {
+test('Asistido detiene primero, reserva la inversión para claxon y exige volver a neutral', async ({ page }) => {
   await page.goto('./');
   await page.locator('#sim-title').click();
   await page.locator('#sim-toggle').click();
@@ -282,14 +282,14 @@ test('Asistido detiene primero, reserva el rumbo para claxon y exige volver a ne
   await page.getByText('Cómo usar el control').click();
   await page.getByLabel('Sensibilidad del claxon').selectOption('assisted');
   await page.locator('#gesture-debug > summary').click();
-  const pose = (alpha, beta) => page.evaluate(([alpha, beta]) => {
-    document.querySelector('#sim-alpha').value = alpha;
+  const pose = (gamma, beta) => page.evaluate(([gamma, beta]) => {
+    document.querySelector('#sim-gamma').value = gamma;
     document.querySelector('#sim-beta').value = beta;
-  }, [alpha, beta]);
+  }, [gamma, beta]);
   await page.keyboard.down('h');
   await pose(0, 27);
   await expect(command(page)).toHaveText('AVANZAR · Local');
-  await pose(27, 0);
+  await pose(180, 0);
   await expect(gesture(page)).toHaveText('Claxon preparado');
   expect(await codes(page)).toEqual([1, 0]);
   await page.getByRole('button', { name: 'Luces', exact: true }).click();
@@ -297,9 +297,13 @@ test('Asistido detiene primero, reserva el rumbo para claxon y exige volver a ne
   await page.getByRole('button', { name: 'Simular sacudida ↑' }).click();
   await expect(command(page)).toHaveText('CLAXON · Local');
   await expect(gesture(page)).toHaveText('Sacudida asistida');
-  await pose(27, -27);
+  await pose(180, -27);
   await expect(gesture(page)).toHaveText('Vuelve a neutral');
   await expect(command(page)).toHaveText('DETENER · Local');
+  expect(await codes(page)).toEqual([1, 0, 128, 0]);
+  await expect(page.locator('#motion-note')).toHaveAttribute('data-shake-state', 'ready');
+  await page.getByRole('button', { name: 'Simular sacudida ↑' }).click();
+  await page.waitForTimeout(350);
   expect(await codes(page)).toEqual([1, 0, 128, 0]);
   await pose(0, 0);
   await expect(gesture(page)).toHaveText('DETENER');
@@ -333,7 +337,7 @@ test('Asistido conserva la traza local con orientación emparejada y permite cop
   });
   await expect(page.locator('#motion-note')).toHaveAttribute('data-shake-state', 'ready');
   await page.keyboard.down('h');
-  await setPose(page, 334, 90, 0);
+  await setPose(page, 270, -75, 90);
   await expect(gesture(page)).toHaveText('Claxon preparado');
   expect(await codes(page)).toEqual([]);
   await page.evaluate(() => { window.assistedTestAt = performance.now(); });
@@ -346,8 +350,8 @@ test('Asistido conserva la traza local con orientación emparejada y permite cop
   expect(trace.result).toContain('CLAXON');
   expect(trace.samples[0].tMs).toBeGreaterThanOrEqual(0);
   expect(trace.samples.some(row => row.preparation === 'preparing')).toBe(true);
-  expect(trace.samples.some(row => row.phase === 'impulse' && row.vertical < -2.5 && row.lateral >= 6)).toBe(true);
-  expect(trace.samples.some(row => row.phase === 'braking' && row.vertical > 1.5)).toBe(true);
+  expect(trace.samples.some(row => row.phase === 'impulse' && row.acceleration.y < -2.5 && row.candidate === '3d')).toBe(true);
+  expect(trace.samples.some(row => row.phase === 'braking' && row.acceleration.y > 1.5)).toBe(true);
   expect(trace.samples.every(row => row.orientationAgeMs >= 0 && row.relative)).toBe(true);
   await page.keyboard.up('h');
   await page.evaluate(() => {
@@ -386,7 +390,7 @@ async function synchronizedFixture(page) {
   });
   await expect(page.locator('#motion-note')).toHaveAttribute('data-shake-state', 'ready');
   await page.keyboard.down('h');
-  await setPose(page, 334, 90, 0);
+  await setPose(page, 270, -75, 90);
   await expect(gesture(page)).toHaveText('Claxon preparado');
 }
 
@@ -404,7 +408,7 @@ test('Asistido recupera una ráfaga desordenada y espera neutral sin emitir dire
     const label = document.querySelector('#gesture').textContent;
     window.orientationAt(onset + 18);
     window.synchronizedShakeAt = onset;
-    window.pose.beta = 105;
+    window.pose.beta = -63;
     window.feedOrientation = window.feedMotion = true;
     return label;
   });
@@ -501,7 +505,7 @@ test('el resumen separa el perfil activo, el intento sin preparar y el historial
   await page.keyboard.down('h');
   await expect(panel).toContainText('Asistido · Habilitado');
   const enabled = await copy();
-  expect(enabled.current.blocked).toContain('heading');
+  expect(enabled.current.blocked).toContain('inversion');
   expect(enabled.current.state).toBe('eligible');
   expect(enabled.activeAttempt).toMatchObject({ profile: 'Asistido', result: null });
   await page.keyboard.up('h');
@@ -512,9 +516,9 @@ test('el resumen separa el perfil activo, el intento sin preparar y el historial
   await expect(panel).toBeHidden();
 });
 
-test('Asistido explica el bloqueo vertical y prepara tras calibrar un neutral válido a 30°', async ({ page }) => {
+test('Asistido conserva la calibración inclinada y la inversión sola carece de acción', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 844 });
-  await physicalFixture(page, 50);
+  await physicalFixture(page, 60);
   await page.getByText('Cómo usar el control').click();
   await page.getByLabel('Sensibilidad del claxon').selectOption('assisted');
   await page.evaluate(() => {
@@ -526,25 +530,53 @@ test('Asistido explica el bloqueo vertical y prepara tras calibrar un neutral v�
   });
   const panel = page.locator('#assisted-readiness');
   await page.keyboard.down('h');
-  await setPose(page, 334, 50, 0);
-  await expect(panel).toContainText('Rumbo filtrado/usado 26.0°');
-  await expect(panel).toContainText('Calibrar más erguido');
+  await setPose(page, 334, 60, 0);
+  await expect(panel).toContainText('Pendiente Inversión');
   await expect(panel).toHaveAttribute('data-state', 'eligible');
   expect(await codes(page)).toEqual([]);
-  await page.keyboard.up('h');
-  await setPose(page, 0, 60, 0);
-  await page.locator('#calibrate').click();
-  await expect(gesture(page)).toHaveText('DETENER');
-  await expect(panel).toContainText('neutral 30.0°, límite 32.0°');
-  await page.keyboard.down('h');
-  await setPose(page, 334, 60, 0);
+  await setPose(page, 180, -60, 0);
   await expect(gesture(page)).toHaveText('Preparando claxon');
   await expect(panel).toContainText('Preparando claxon');
   await expect(gesture(page)).toHaveText('Claxon preparado');
   await expect(panel).toHaveAttribute('data-state', 'prepared');
   await expect(panel).toContainText('Claxon preparado');
-  await expect(panel).toContainText('Volante 0.0°');
+  await expect(panel).toContainText(/Volante -?180.0°/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.waitForTimeout(350);
   await page.keyboard.up('h');
   expect(await codes(page)).toEqual([]);
+});
+
+test('Asistido distingue el giro continuo en ambos sentidos de una pausa deliberada a 90°', async ({ page }) => {
+  await page.goto('./');
+  await page.locator('#sim-title').click();
+  await page.locator('#sim-toggle').click();
+  await page.locator('#calibrate').click();
+  await expect(gesture(page)).toHaveText('DETENER');
+  await page.getByText('Cómo usar el control').click();
+  await page.getByLabel('Sensibilidad del claxon').selectOption('assisted');
+  const angle = value => page.locator('#sim-gamma').evaluate((slider, turn) => { slider.value = turn; }, value);
+  await page.keyboard.down('h');
+  for (const sign of [1, -1]) {
+    for (const turn of [65, 77, 83, 89, 95, 101, 117, 140, 170]) {
+      await angle(turn * sign);
+      await page.waitForTimeout(75);
+    }
+    await expect(gesture(page)).toHaveText('Claxon preparado');
+    expect(await codes(page)).toEqual([]);
+    await angle(90 * sign);
+    await expect(gesture(page)).toHaveText('Vuelve a neutral');
+    await page.waitForTimeout(275);
+    expect(await codes(page)).toEqual([]);
+    await angle(0);
+    await expect(gesture(page)).toHaveText('DETENER');
+  }
+  await angle(-90);
+  await expect(command(page)).toHaveText('LUCES · Local');
+  await angle(0);
+  await expect(gesture(page)).toHaveText('DETENER');
+  await angle(90);
+  await expect(command(page)).toHaveText('VELOCIDAD · Local');
+  await page.keyboard.up('h');
+  expect(await codes(page)).toEqual([16, 0, 32, 0]);
 });

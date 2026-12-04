@@ -247,3 +247,26 @@ La sacudida tridimensional en cualquier dirección es viable como ensayo posteri
 | Playwright en Chrome 158.0.8127.107 con un proceso | 47 | 0 | 0 |
 
 Se ejecutaron las 111 pruebas anteriores y cuatro regresiones nuevas. Se comprobó el historial de Estándar con Asistido activo, el registro desde habilitación aunque no haya preparación, el bloqueo a 40°, la preparación sintética a 30° y la coincidencia del indicador con el estado interno en pantalla de 320 px. La causa concreta del bloqueo reportado y el desempeño de esta versión quedan pendientes de comprobar con sensores físicos en el POCO F3.
+
+## Novena validación y claxon por inversión
+
+En `3e6e489`, el usuario volvió a reportar que el gesto de preparación por rumbo fallaba en el POCO F3. Asistido pasa a medir una inversión alrededor del eje de pantalla respecto al neutral calibrado, incluso cuando la orientación direccional es indeterminada a 180°. La preparación no necesita rumbo ni vertical mundial. La interfaz sigue usando el bloqueo vertical existente.
+
+| Parámetro | Valor |
+| --- | --- |
+| Inversión | A no más de 30° de distancia angular de la pose invertida alrededor del eje de pantalla, por ambos sentidos, con estabilidad de 250 ms |
+| Pausa para luces y velocidad en Asistido | 75–105° y desplazamiento angular de hasta 5° respecto al inicio de la pausa durante los 250 ms de admisión existentes |
+| Confirmación 3D | Magnitud inicial ≥2.5 m/s². Frenado ≥1.5 m/s² en sentido contrario al eje inicial. Evidencia acumulada de 0.015 y 0.009 m/s, respectivamente, con soporte al 50 % y separación máxima de 65 ms entre muestras que aportan evidencia |
+| Tiempos | Frenado asistido de 50 a 300 ms, inicio en los 2 s de preparación, bloqueo de 800 ms y pulso de 500 ms |
+| Recuperación | Neutral estable 250 ms. Al abandonar la inversión antes de iniciar la sacudida, el modo se cancela por debajo de 135°. |
+
+El detector toma el eje de la primera aceleración lineal que alcanza el umbral. Un frenado oblicuo puede confirmar si su componente contraria alcanza el umbral y reúne evidencia temporal. La inversión permite acortar solo en Asistido el tiempo mínimo del frenado. Se conserva el máximo de 45 m/s², la validación de gravedad con sustracción vectorial cuando corresponde y el emparejamiento de sensores. Los perfiles Estándar, Alta y Muy alta no cambian.
+
+En el recorrido hacia la inversión, los cambios de ángulo reinician la espera a 90°. Pasar de 105° reserva el control para la inversión y el retorno. Una pausa que cumpla la estabilidad a 90° puede emitir LUCES o VELOCIDAD, incluso si después se continúa hacia 180°. Un giro muy lento dentro de la tolerancia puede parecer una pausa. En pantalla se mantiene la indicación de preparación y el resumen local distingue el estado actual del historial.
+
+| Suite final | Aprobadas | Fallidas | Omitidas |
+| --- | ---: | ---: | ---: |
+| Node 24.22.0 | 70 | 0 | 0 |
+| Playwright en Chrome 158.0.8127.107 con un proceso | 48 | 0 | 0 |
+
+Se ejecutaron las 115 pruebas previas, con las expectativas de Asistido adaptadas, y tres regresiones nuevas. Se comprobaron en condiciones sintéticas la inversión en ambos sentidos, el frenado lateral y diagonal, la ausencia de acción al invertir sin sacudir, el tránsito por 90°, la pausa deliberada, el único pulso, el retorno a neutral y el botón táctil. La comprobación física del gesto nuevo queda pendiente en el POCO F3.

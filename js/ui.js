@@ -149,9 +149,7 @@ export class ControlView {
     const { pose, conditions } = status;
     write(byId('assisted-phase'), `${status.profile} · ${status.held ? 'Habilitado' : 'Desarmado'} · ${status.phase}` +
       (status.outcome ? ` · ${status.outcome}` : ''));
-    write(byId('assisted-pose'), `Rumbo filtrado/usado ${fixed(pose.heading)}° · Instantáneo ${fixed(pose.rawHeading)}° · ` +
-      `Inclinación ${fixed(pose.tilt)}° · Volante ${fixed(pose.wheel)}° · Vertical física ${fixed(pose.vertical)}° ` +
-      `(neutral ${fixed(pose.neutralVertical)}°, límite ${fixed(pose.verticalLimit)}°) · ` +
+    write(byId('assisted-pose'), `Volante ${fixed(pose.wheel)}° · Distancia a la inversión ${fixed(pose.inversionError)}° · ` +
       `Acelerómetro ${shakeLabels[status.accelerometer]} · Sincronización ${syncLabels[status.synchronization] ?? 'sin muestras'}` +
       ` (${status.pending} pendientes) · Preparación ${status.preparationMs}/250 ms`);
     const fulfilled = conditions.filter(condition => condition.met).map(condition => condition.label);

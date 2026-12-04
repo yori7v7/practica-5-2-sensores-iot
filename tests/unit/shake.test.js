@@ -345,24 +345,24 @@ test('Asistido reconoce ambos signos con cadencia de 13–23 ms, picos dispares 
       f.rest();
       const context = { gate: 'prepared', enabled: true, source: 'synthetic-test' };
       const tilt = { ...upRight, beta: 73 };
-      for (const [at, z, x] of [[200, 20, 3.8], [213, 2.3, 6.39], [230, 0, 5], [253, 0, 0],
-        [269, 0, 0], [292, -1, 0], [306, -4.27, 5.5], [321, -1.2, 3], [338, -4, 0], [354, 0, 0]]) {
-        f.write(at, sign * z, at === 200 ? upRight : tilt, x, { context });
+      for (const [at, z, x] of [[200, 20, 3.8], [213, 7, 6.39], [230, 0, 0], [253, 0, 0],
+        [269, 0, 0], [292, -0.4, 0], [306, -4.27, -5.5], [321, -1.8, -3], [338, -4, 0], [354, 0, 0]]) {
+        f.write(at, sign * z, at === 200 ? upRight : tilt, sign * x, { context });
       }
-      assert.deepEqual(f.events, [{ direction: sign === 1 ? 'up' : 'down', code: 128, at: 321, assisted: true }]);
+      assert.deepEqual(f.events, [{ direction: '3d', code: 128, at: 321, assisted: true }]);
       assert.match(f.engine.lastTrace.result, /asistida confirmada/);
       assert.equal(f.engine.lastTrace.source, 'synthetic-test');
       assert.equal(f.engine.lastTrace.samples[1].gapMs, 13);
       assert.equal(f.engine.lastTrace.samples.at(-1).tMs, 121);
-      assert.equal(f.engine.lastTrace.samples.at(-1).candidate, sign === 1 ? 'up' : 'down');
+      assert.equal(f.engine.lastTrace.samples.at(-1).candidate, '3d');
     }
   }
 });
 
-test('Asistido rechaza un rumbo sin impulso, picos aislados, ruido y frenado temprano sin apoyo en ventana', () => {
+test('Asistido rechaza la inversión sin impulso, picos aislados, ruido y frenado sin apoyo en ventana', () => {
   const traces = [
     [[200, 25], [215, 0], [234, 0], [252, 0], [270, 0], [289, 0], [309, -4], [327, -4]],
-    [[200, 7], [213, 3], [232, 0], [250, -4], [267, -5], [287, -4], [309, 0], [327, 0]],
+    [[200, 7], [213, 3], [221, -4], [240, -5], [249, -4], [263, 0], [309, 0]],
     Array.from({ length: 15 }, (_, i) => [200 + i * 18, 0.6 * Math.sin(i), 0.8]),
   ];
   for (const trace of traces) {
@@ -377,6 +377,18 @@ test('Asistido rechaza un rumbo sin impulso, picos aislados, ruido y frenado tem
   unprepared.shake(200, -1);
   assert.deepEqual(unprepared.events, []);
   assert.equal(unprepared.engine.candidate, null);
+});
+
+test('Asistido reconoce sacudidas laterales puras y rechaza una aceleración perpendicular como frenado', () => {
+  for (const perpendicular of [false, true]) {
+    const f = fixture({ profile: 'assisted' });
+    f.rest();
+    for (const [at, x, brake] of [[200, 4, 0], [219, 3.3, 0], [238, 0, 0], [257, 0, -2.8], [274, 0, -2.1]]) {
+      const acceleration = { x: perpendicular ? x : x + brake, y: perpendicular ? brake : 0, z: 0 };
+      f.write(at, 0, flat, 0, { acceleration, context: { gate: 'prepared', enabled: true } });
+    }
+    assert.deepEqual(f.events.map(({ code }) => code), perpendicular ? [] : [128]);
+  }
 });
 
 test('el perfil sintético asistido tolera variaciones del temporizador de escritorio', () => {

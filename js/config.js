@@ -14,7 +14,7 @@ export const CONFIG = Object.freeze({
 
 export const STOP = 0;
 export const DEMO = 64;
-export const SHAKE_COMMANDS = Object.freeze({ down: 128 });
+export const SHAKE_COMMANDS = Object.freeze({ up: 128 });
 export const TURN_COMMANDS = Object.freeze({ left: 16, right: 32 });
 // Sectores de 45° en sentido horario desde delante.
 export const TILT_COMMANDS = Object.freeze([1, 9, 8, 10, 2, 6, 4, 5]);

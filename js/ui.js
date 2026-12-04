@@ -1,4 +1,4 @@
-import { COMMANDS, CONFIG, STOP } from './config.js';
+import { COMMANDS, CONFIG, SHAKE_COMMANDS, STOP } from './config.js';
 import { API_STATUS } from './api-client.js';
 import { WSS_STATUS } from './ws-client.js';
 import { circularDifference } from './rotation.js';
@@ -113,24 +113,26 @@ export class ControlView {
     write(note, prefix + ' · ' + messages[result.state] + vertical);
   }
 
-  diagnostics(orientation, shake, intent, pending) {
+  diagnostics(orientation, shake, intent, pending, motionGap, lastRejection) {
     const output = byId('gesture-debug-values');
     if (!output.parentElement.open) return;
     const { wheel, relative } = orientation ?? {};
-    const candidate = shake.state === 'tracking' && shake.direction === 'down'
-      ? 'CLAXON pendiente de frenado' : COMMANDS[pending ?? intent.code]?.name ?? '—';
+    const candidate = shake.state === 'tracking'
+      ? COMMANDS[SHAKE_COMMANDS[shake.direction]]?.name ?? 'Descenso sin acción'
+      : COMMANDS[pending ?? intent.code]?.name ?? '—';
     const reason = shake.reason ?? intent.reason ?? (
       shake.state === 'gravity' ? 'Esperando una referencia fiable de gravedad.'
         : shake.state === 'resting' ? 'El detector requiere reposo o más amplitud.' : '—');
     write(output, `Volante ${fixed(wheel?.angle)}° · Desviación ${fixed(wheel?.swing)}° · Rumbo ${fixed(relative?.heading)}° · ` +
       `Inclinación frontal ${fixed(relative?.forward)}° · Lateral ${fixed(relative?.right)}° · ` +
-      `Vertical ${fixed(shake.vertical)} m/s² · Candidato ${candidate} · Detector ${shake.state} · Motivo ${reason}`);
+      `Vertical ${fixed(shake.vertical)} m/s² · Intervalo de aceleración ${fixed(motionGap)} ms · ` +
+      `Candidato ${candidate} · Detector ${shake.state} · Motivo ${reason} · Último rechazo ${lastRejection ?? '—'}`);
   }
 
   intent(intent, active) {
     const labels = { invalid: 'Sin lectura válida', uncalibrated: 'Sin calibrar', calibrating: 'Calibrando',
       neutral: 'DETENER', conflict: 'Conflicto · Detener', stop: 'Parada',
-      shake: 'Sacudida descendente', suspended: intent?.tracking ? 'Reconociendo sacudida' : intent?.reason ?? 'Vuelve a neutral' };
+      shake: 'Sacudida ascendente', suspended: intent?.tracking ? 'Reconociendo sacudida' : intent?.reason ?? 'Vuelve a neutral' };
     write(byId('gesture'), labels[intent?.kind] ?? COMMANDS[intent?.code]?.label ?? '—');
     for (const button of this.directions) {
       const code = Number(button.dataset.direction);

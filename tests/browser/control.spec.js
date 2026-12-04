@@ -121,10 +121,10 @@ test('rotación y sacudida simulada disparan funciones discretas y parada priori
   expect(await codes(page)).toEqual([16]);
   await setValues(page, { gamma: 0 });
   await expect(page.locator('#gesture')).toHaveText('DETENER');
-  await page.getByRole('button', { name: 'Simular claxon ↓' }).click();
+  await page.getByRole('button', { name: 'Simular claxon ↑' }).click();
   await expect(page.locator('#command')).toHaveText('CLAXON · Local');
   await expect(page.locator('#motion-note')).toHaveAttribute('data-shake-state', 'ready');
-  await page.getByRole('button', { name: 'Probar sacudida ↑ sin acción' }).click();
+  await page.getByRole('button', { name: 'Probar sacudida ↓ sin acción' }).click();
   await expect(page.locator('#motion-note')).toHaveAttribute('data-shake-state', 'cooldown');
   await expect(page.locator('#state-badge')).toHaveText('Armado');
   await page.keyboard.press('Escape');

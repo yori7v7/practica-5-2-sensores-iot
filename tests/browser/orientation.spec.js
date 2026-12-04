@@ -99,7 +99,7 @@ test('diagonal pequeña, teléfono gráfico recto en neutral y ayuda móvil', as
   await expect.poll(straight).toBe(true);
   await page.getByText('Cómo usar el control').click();
   await expect(page.getByText(/Antihorario activa luces/)).toBeVisible();
-  await expect(page.getByText(/Sacude brevemente de arriba hacia abajo/)).toBeVisible();
+  await expect(page.getByText(/impúlsalo brevemente de abajo hacia arriba/)).toBeVisible();
 });
 
 test('trayectoria sintética de lateral a volante detiene primero y bloquea el regreso hasta neutral', async ({ page }) => {
@@ -136,7 +136,7 @@ test('sacudida sintética con rumbo incidental y eventos cruzados deja admitir a
     setInterval(() => {
       const now = performance.now();
       const elapsed = window.shakeAt === undefined ? -1 : now - window.shakeAt;
-      const acceleration = elapsed < 0 ? 0 : elapsed < 100 ? -7 : elapsed < 155 ? 0 : elapsed < 280 ? 7 : 0;
+      const acceleration = elapsed < 0 ? 0 : elapsed < 100 ? 7 : elapsed < 155 ? 0 : elapsed < 280 ? -7 : 0;
       const alpha = window.pose.alpha;
       const beta = elapsed > 0 && elapsed < 280 ? 90 + 2 * Math.sin(elapsed / 35) : window.pose.beta;
       dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha, beta, gamma: 0 }));
@@ -169,4 +169,32 @@ test('sacudida sintética con rumbo incidental y eventos cruzados deja admitir a
   await expect(command(page)).toHaveText('RETROCEDER · Local');
   await page.keyboard.up('h');
   expect(await codes(page)).toEqual([128, 0, 1, 0, 2, 0]);
+});
+
+test('un descenso sintético con inclinación interrumpe el movimiento, sin claxon ni reanudación fuera de neutral', async ({ page }) => {
+  await page.goto('./');
+  await page.locator('#sim-title').click();
+  await page.locator('#sim-toggle').click();
+  await page.locator('#calibrate').click();
+  await expect(gesture(page)).toHaveText('DETENER');
+  await page.getByText('Cómo usar el control').click();
+  await page.locator('#gesture-debug > summary').click();
+  const rotate = beta => page.locator('#sim-beta').evaluate((slider, value) => { slider.value = value; }, beta);
+  const detector = page.locator('#motion-note');
+  await page.keyboard.down('h');
+  await rotate(27);
+  await expect(command(page)).toHaveText('AVANZAR · Local');
+  await expect(detector).toHaveAttribute('data-shake-state', 'ready');
+  await page.getByRole('button', { name: 'Probar sacudida ↓ sin acción' }).click();
+  await expect(detector).toHaveAttribute('data-shake-state', 'cooldown');
+  await expect(gesture(page)).toHaveText('Vuelve a neutral');
+  await expect(command(page)).toHaveText('DETENER · Local');
+  expect(await codes(page)).toEqual([1, 0]);
+  await expect(page.locator('#gesture-debug-values')).toContainText(/Intervalo de aceleración \d+(\.\d+)? ms/);
+  await rotate(0);
+  await expect(gesture(page)).toHaveText('DETENER');
+  await rotate(-27);
+  await expect(command(page)).toHaveText('RETROCEDER · Local');
+  await page.keyboard.up('h');
+  expect(await codes(page)).toEqual([1, 0, 2, 0]);
 });

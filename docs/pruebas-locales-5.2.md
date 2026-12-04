@@ -117,3 +117,29 @@ Las pruebas sintéticas de navegador verifican las secuencias `DERECHA → DETEN
 | Playwright en Chrome 158.0.8127.107 con un proceso | 37 | 0 | 0 |
 
 La suite reúne las 75 pruebas anteriores y 6 regresiones nuevas. Se ejecutó con `npm.cmd test` y `npm.cmd run test:browser -- --workers=1`.
+
+## Cuarta validación y claxon ascendente
+
+En la revisión pública `8956d71`, el usuario confirmó en su Xiaomi POCO F3 las ocho direcciones, DETENER, LUCES, VELOCIDAD y el bloqueo vertical. Reportó que no conseguía activar el claxon descendente. La sesión no produjo una traza de aceleración que permita identificar el motivo del rechazo en ese teléfono.
+
+El detector conserva la proyección sobre la vertical mundial y la compensación de gravedad a partir de una postura en reposo. Con el teléfono erguido, `beta ≈ 90°` y el eje Y apuntando hacia el borde superior, el ascenso produce una componente vertical positiva y su frenado una negativa. Los tests verifican ambas señales con aceleración lineal y con gravedad, también en posturas inclinadas y con distintas cadencias. [W3C Device Orientation and Motion](https://www.w3.org/TR/orientation-event/#device-motion)
+
+La regla anterior descartaba todo el gesto si el frenado aparecía antes de 100 ms. La revisión admite que un frenado natural empiece antes y exige dos muestras consecutivas del frenado dentro de 100–300 ms. Dos muestras tempranas por sí solas, un golpe aislado, el retorno del impulso durante el frenado y las lecturas fuera de cadencia se descartan. Solo el impulso ascendente confirmado emite `128`. Los dos sentidos reservan el control durante el reconocimiento y exigen neutral estable antes de recuperar desplazamiento. El perfil del simulador arranca con su primera muestra para que el momento del clic no recorte el impulso sintético.
+
+| Parámetro | Valor conservado |
+| --- | --- |
+| Impulso inicial y frenado contrario | ≥ 5 m/s² y ≥ 3 m/s² en magnitud, con dos muestras de cada fase |
+| Ventana de confirmación y bloqueo | 100–300 ms desde el primer impulso y 800 ms desde la confirmación |
+| Pulso CLAXON | 500 ms en modo local, seguido de DETENER |
+| Cadencia y alineación de sensores | Intervalo máximo de aceleración de 100 ms y desfase máximo con orientación de 120 ms |
+| Calidad de la señal | Diferencia máxima de postura de 12° y aceleración lateral de hasta 3.5 m/s² |
+| Reposo del detector y neutral del control | 150 ms de reposo para el detector y 250 ms de neutral estable para recuperar el control |
+
+El diagnóstico local muestra aceleración vertical, intervalo de muestras, candidato y último rechazo. Las regresiones sintéticas cubren cadencias de 16, 33, 50 y 75 ms, frenado temprano que continúa dentro de la ventana, picos aislados y pérdida de cadencia. En navegador se verifica que una sacudida descendente interrumpe un desplazamiento activo sin activar el claxon y que solo vuelve a admitir dirección tras recuperar neutral. El reconocimiento ascendente y el retorno a neutral siguen pendientes de confirmación física en el POCO F3.
+
+| Suite | Aprobadas | Fallidas | Omitidas |
+| --- | ---: | ---: | ---: |
+| Node 24.22.0 | 47 | 0 | 0 |
+| Playwright en Chrome 158.0.8127.107 con un proceso | 38 | 0 | 0 |
+
+Se ejecutaron las 81 pruebas anteriores y 4 regresiones nuevas con `npm.cmd test` y `npm.cmd run test:browser -- --workers=1`.

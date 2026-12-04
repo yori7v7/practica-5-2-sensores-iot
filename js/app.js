@@ -33,7 +33,7 @@ let calibrationFrame = null;
 let recoveringScreen = false;
 let screenNeutralSince = null;
 
-const trackingClaxon = () => shakeResult.state === 'tracking' && shakeResult.direction === 'down';
+const trackingShake = () => shakeResult.state === 'tracking';
 
 function fresh(now) {
   return lastSample !== null && now >= lastSample.at && now - lastSample.at <= CONFIG.sampleMaxAgeMs &&
@@ -47,7 +47,7 @@ function expiration(now) {
 
 function checkShakeNeutral(now) {
   if (!shakeLocked) return;
-  if (shakePulse || trackingClaxon() || !validNeutral()) {
+  if (shakePulse || trackingShake() || !validNeutral()) {
     neutralSince = null;
   } else {
     neutralSince ??= now;
@@ -72,16 +72,16 @@ function intentAt(now) {
   if (recoveringScreen) return { kind: 'suspended', code: null };
   const directions = [...pressedDirections];
   if (directions.length > 1 || (pulse && directions.length) ||
-    ((pulse || directions.length) && (trackingClaxon() || shakePulse))) {
+    ((pulse || directions.length) && (trackingShake() || shakePulse))) {
     return { kind: 'conflict', code: STOP };
   }
   if (shakePulse) return { kind: 'shake', code: shakePulse.code };
   checkShakeNeutral(now);
-  if (shakeLocked) return { kind: 'suspended', code: null, tracking: trackingClaxon() };
+  if (shakeLocked) return { kind: 'suspended', code: null, tracking: trackingShake() };
   if (orientation.kind === 'wheel-transition') {
     return { kind: 'suspended', code: null, reason: 'Giro de volante en transición.' };
   }
-  if (orientation.kind === 'turn' && ['tracking', 'cooldown'].includes(shakeResult.state)) {
+  if (orientation.kind === 'turn' && shakeResult.state === 'cooldown') {
     return { kind: 'suspended', code: null, reason: 'Giro de volante en pausa por sacudida.' };
   }
   return arbitrate({ orientation, manual: directions[0] ?? pulse?.code });
@@ -108,7 +108,8 @@ function evaluate(now = clock()) {
     }
   }
   view.intent(intent, controls.active);
-  view.diagnostics(orientation, shakeResult, intent, controls.pending?.code);
+  view.diagnostics(orientation, shakeResult, intent, controls.pending?.code,
+    shakeEngine.lastGapMs, shakeEngine.lastRejection);
 }
 
 function disarm(reason, options) {
@@ -253,7 +254,7 @@ function acceptMotion(data, detail, at, now) {
   const pairedOrientation = recentOrientations.find(sample => sample.at <= at);
   shakeResult = data ? shakeEngine.update({ ...data, at }, pairedOrientation, now) : shakeEngine.invalidate(detail);
   view.shake(shakeResult, simulation);
-  if (trackingClaxon() && orientationEngine.neutral) {
+  if (trackingShake() && orientationEngine.neutral) {
     shakeLocked = true;
     neutralSince = null;
   }
@@ -294,6 +295,7 @@ function simulate(now) {
   }
   const sample = { ...simulatedAngles(values, true), at: now };
   acceptOrientation(sample, now, false);
+  if (simShake) simShake.at ??= now;
   const profile = simShake && simulatedAcceleration(simShake.direction, now - simShake.at, sample);
   if (!profile) simShake = null;
   acceptMotion({ acceleration: profile ?? values, kind: 'linear' }, undefined, now, now);
@@ -334,7 +336,7 @@ function manualNeedsNeutral() {
     view.hint('Vuelve a neutral antes de usar otro control.');
     return true;
   }
-  if (!shakeLocked || shakePulse || trackingClaxon()) return false;
+  if (!shakeLocked || shakePulse || trackingShake()) return false;
   view.hint('Vuelve a neutral antes de usar otro control.');
   return true;
 }
@@ -407,7 +409,7 @@ for (const button of document.querySelectorAll('[data-shake]')) {
       view.hint('Para simular una sacudida, espera a que la aceleración esté en reposo.');
       return;
     }
-    simShake = { direction: button.dataset.shake, at: clock() };
+    simShake = { direction: button.dataset.shake };
   });
 }
 

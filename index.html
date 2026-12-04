@@ -155,7 +155,7 @@
               <div class="sim-grid">
                 <label>Rumbo <output id="sim-alpha-value">0°</output><input type="range" id="sim-alpha" min="0" max="359" value="0"></label>
                 <label>Inclinación frontal <output id="sim-beta-value">0°</output><input type="range" id="sim-beta" min="-60" max="60" value="0"></label>
-                <label>Inclinación lateral <output id="sim-gamma-value">0°</output><input type="range" id="sim-gamma" min="-60" max="60" value="0"></label>
+                <label>Lateral y volante <output id="sim-gamma-value">0°</output><input type="range" id="sim-gamma" min="-100" max="100" value="0"></label>
                 <label>Acel. X <output id="sim-x-value">0 m/s²</output><input type="range" id="sim-x" min="-15" max="15" step="0.1" value="0"></label>
                 <label>Acel. Y <output id="sim-y-value">0 m/s²</output><input type="range" id="sim-y" min="-15" max="15" step="0.1" value="0"></label>
                 <label>Acel. Z <output id="sim-z-value">0 m/s²</output><input type="range" id="sim-z" min="-15" max="15" step="0.1" value="0"></label>
@@ -174,7 +174,7 @@
         <div class="section-heading"><h2 id="activity-title">Actividad de control</h2><span class="local-label">Registro local</span></div>
         <dl class="activity-flow">
           <div><dt>Gesto detectado</dt><dd id="gesture">—</dd></div>
-          <div><dt>Comando solicitado</dt><dd id="command" aria-live="polite">—</dd></div>
+          <div><dt>Último comando registrado</dt><dd id="command" aria-live="polite">—</dd></div>
           <div><dt>Aceptación HTTP</dt><dd id="http-status">Sin solicitud</dd></div>
           <div><dt>Último evento WSS</dt><dd id="ws-event">Sin eventos</dd></div>
         </dl>
@@ -192,10 +192,14 @@
         <li>Usa Fijar vertical para intentar bloquear la pantalla. Si el navegador no lo permite, desactiva la rotación automática del teléfono.</li>
         <li>Sostén el teléfono en una postura cómoda y pulsa Calibrar. Mantenlo quieto hasta fijar el neutral.</li>
         <li>Mantén habilitación. Aleja de ti el borde superior para avanzar o acércalo para retroceder. Inclínalo hacia un lado para girar. Combina ambas inclinaciones para una diagonal.</li>
-        <li>Desde neutral, mantén el teléfono erguido y cambia hacia dónde apunta la pantalla. Gira a la izquierda para luces o a la derecha para velocidad.</li>
+        <li>Desde neutral, mantén la pantalla frente a ti y gira el teléfono como un volante hasta casi 90°. Antihorario activa luces y horario cambia velocidad. Regresa a neutral antes de otro gesto.</li>
         <li>Sacude brevemente de arriba hacia abajo y frena para el claxon. Volver a neutral detiene. Demo original solo se activa con su botón local.</li>
         <li>Vuelve a neutral entre funciones. También puedes soltar la habilitación o pulsar DETENER.</li>
       </ol>
+      <details id="gesture-debug" class="help">
+        <summary>Diagnóstico de gestos</summary>
+        <p id="gesture-debug-values">Activa los sensores o el simulador. Las lecturas son locales.</p>
+      </details>
     </details>
   </main>
 

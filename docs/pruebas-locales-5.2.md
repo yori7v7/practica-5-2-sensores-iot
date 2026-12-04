@@ -90,3 +90,30 @@ El resultado humano anterior solo cubre las direcciones en `6b3a99d`. Los casos 
 | Playwright en Chrome con un proceso | 35 | 0 | 0 |
 
 Se ejecutaron las 67 pruebas anteriores y 8 nuevas. En la regresión con aceleración y gravedad, se observó un único CLAXON y luego un único DETENER al concluir el pulso. La sacudida ascendente del simulador no añadió órdenes al registro. En el ciclo horizontal y vertical se observó una sola solicitud de permiso y el movimiento solo se reanudó después de regresar a neutral y accionar nuevamente la habilitación.
+
+## Giro tipo volante y arbitraje de sacudidas
+
+En `c0be15d`, el usuario confirmó en su Xiaomi POCO F3 las ocho direcciones, la calibración y el bloqueo vertical. Reportó IZQUIERDA y DERECHA al girar físicamente el teléfono hasta colocarlo de lado, y VELOCIDAD después de una sacudida descendente. No se capturó una serie de lecturas físicas de esa sesión.
+
+El motor asignaba las funciones auxiliares al rumbo sobre la vertical mundial. Un giro frente al usuario seguía entrando en la inclinación lateral, mientras que una variación incidental de rumbo durante una sacudida podía proponer VELOCIDAD. El indicador de gesto reflejaba esa propuesta aunque `discreteLatched` impidiera volver a registrarla. La histéresis del rumbo también podía impedir que el arbitraje reconociera el neutral geométrico. Además, pasar la última orientación recibida al detector descartaba muestras válidas de aceleración si su marca de tiempo era anterior a la de esa orientación. La regresión reproduce este desfase con eventos sintéticos y empareja la aceleración con la orientación anterior más próxima dentro de la ventana existente de 120 ms.
+
+El giro auxiliar se obtiene de la componente de torsión en torno a la normal de la pantalla en el cuaternión relativo `inversa(Q neutral) × Q actual`. El rumbo continúa como telemetría. Se admite el giro de volante desde una calibración aproximadamente vertical y con la pantalla todavía razonablemente alineada frente al usuario. Los sectores, filtros, umbrales y estabilidad de las ocho direcciones se conservan.
+
+| Parámetro de volante | Valor | Propósito |
+| --- | ---: | --- |
+| Inicio de zona de transición | 50° | Suspende el desplazamiento y limpia la orden pendiente antes de un giro amplio. Una inclinación breve previa sigue sujeta a los 250 ms de estabilidad. |
+| Entrada auxiliar | 70° | Admite un giro cómodo antes de alcanzar 90°. Antihorario activa LUCES y horario activa VELOCIDAD. |
+| Salida auxiliar | Por debajo de 55° | Absorbe pequeñas oscilaciones al sostener el giro. Una vez iniciada la vuelta, exige neutral antes de admitir cualquier dirección. |
+| Desviación máxima de la normal respecto a la pantalla calibrada | 30° | Limita giros mal alineados y posturas mixtas. |
+| Referencia aproximadamente vertical | Componente vertical de la normal ≤ 0.7 | Reserva el gesto para una calibración con la pantalla razonablemente erguida. |
+
+Si ya hay un desplazamiento activo, el controlador registra DETENER antes del auxiliar, incluso si la primera muestra del giro llega directamente por encima de 70°. Una sacudida candidata suspende los giros. La descendente suspende además el desplazamiento y, al confirmarse, produce un solo CLAXON y DETENER después del pulso local de 500 ms. La ascendente y el frenado carecen de acción auxiliar. El retorno estable a neutral libera el bloqueo de control de la sacudida. El detector conserva su protección de 800 ms contra duplicados, además de sus umbrales, compensación y proyección vertical originales.
+
+Las pruebas sintéticas de navegador verifican las secuencias `DERECHA → DETENER → VELOCIDAD → DETENER → LUCES → DETENER` y `CLAXON → DETENER → AVANZAR → DETENER → RETROCEDER → DETENER`. Cubren un giro sostenido, el retorno sin órdenes laterales y una sacudida con pequeñas variaciones de postura, rumbo incidental y eventos de orientación y aceleración desordenados por marca de tiempo. Las pruebas unitarias cubren la separación de ejes, los umbrales y el bloqueo hasta neutral. El diagnóstico local de la ayuda muestra giro, componentes de posición, rumbo, aceleración vertical, candidato y motivo de espera o rechazo. Queda pendiente comprobar ambos giros, la sacudida y el regreso a desplazamiento con sensores físicos del POCO F3.
+
+| Suite | Aprobadas | Fallidas | Omitidas |
+| --- | ---: | ---: | ---: |
+| Node 24.22.0 | 44 | 0 | 0 |
+| Playwright en Chrome 158.0.8127.107 con un proceso | 37 | 0 | 0 |
+
+La suite reúne las 75 pruebas anteriores y 6 regresiones nuevas. Se ejecutó con `npm.cmd test` y `npm.cmd run test:browser -- --workers=1`.

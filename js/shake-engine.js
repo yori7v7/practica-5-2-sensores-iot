@@ -26,11 +26,11 @@ export class ShakeEngine {
     this.invalidate();
   }
 
-  invalidate() {
+  invalidate(reason = 'Aceleración no disponible.') {
     this.kind = null;
     this.gravity = null;
     this.interrupt();
-    return { state: 'unavailable', vertical: null };
+    return { state: 'unavailable', vertical: null, reason };
   }
 
   interrupt() {
@@ -42,7 +42,7 @@ export class ShakeEngine {
     if (this.kind && now - this.lastAt > this.config.shakeMaxGapMs) return this.invalidate();
     if (!this.candidate || now - this.candidate.at <= this.config.shakeMaxMs) return null;
     this.interrupt();
-    return { state: 'resting', vertical: null };
+    return { state: 'resting', vertical: null, reason: 'Se agotó la ventana para el frenado.' };
   }
 
   stationary(up, at, projected, quiet) {
@@ -64,12 +64,14 @@ export class ShakeEngine {
     const c = this.config;
     const { at, acceleration, kind } = sample ?? {};
     const up = worldUp(orientation);
-    if (!up || !['linear', 'with-gravity'].includes(kind) || !Number.isFinite(now) ||
-      !Number.isFinite(at) || at > now || now - at > c.shakeMaxSkewMs || at <= this.lastAt ||
-      !Number.isFinite(orientation.at) || orientation.at > at || at - orientation.at > c.shakeMaxSkewMs ||
-      !axes.every(axis => Number.isFinite(acceleration?.[axis])) || norm(acceleration) > c.shakeMaxAcceleration) {
-      return this.invalidate();
+    if (!Number.isFinite(now) || !Number.isFinite(at) || at > now || now - at > c.shakeMaxSkewMs || at <= this.lastAt) {
+      return this.invalidate('Aceleración tardía, duplicada o sin marca de tiempo.');
     }
+    if (!up || !Number.isFinite(orientation.at) || orientation.at > at || at - orientation.at > c.shakeMaxSkewMs) {
+      return this.invalidate('No hay orientación reciente que preceda a esta aceleración.');
+    }
+    if (!['linear', 'with-gravity'].includes(kind) || !axes.every(axis => Number.isFinite(acceleration?.[axis])) ||
+      norm(acceleration) > c.shakeMaxAcceleration) return this.invalidate('Aceleración incompleta o saturada.');
     if (kind !== this.kind || at - this.lastAt > c.shakeMaxGapMs) this.invalidate();
     this.kind = kind;
     this.lastAt = at;
@@ -85,9 +87,11 @@ export class ShakeEngine {
     const vertical = projected - (this.gravity ?? 0);
     if (at < this.cooldownUntil) return { state: 'cooldown', vertical };
 
+    let reason;
     if (this.candidate) {
       const result = this.track(up, vertical, lateral, at);
-      if (result) return result;
+      if (result.state) return result;
+      reason = result.reason;
     } else {
       const ready = this.rest?.ready &&
         dot(up, this.rest.up) >= Math.cos(rad(c.shakeMaxTilt));
@@ -98,7 +102,7 @@ export class ShakeEngine {
       }
     }
     const quiet = Math.abs(vertical) <= c.shakeQuiet && lateral <= c.shakeQuiet;
-    return { state: this.stationary(up, at, projected, quiet) ? 'ready' : 'resting', vertical };
+    return { state: this.stationary(up, at, projected, quiet) ? 'ready' : 'resting', vertical, reason };
   }
 
   track(up, vertical, lateral, at) {
@@ -112,7 +116,8 @@ export class ShakeEngine {
       (braking && (elapsed < c.shakeMinMs || candidate.impulse < 2)) ||
       (candidate.brake && signed >= c.shakeThreshold)) {
       this.interrupt();
-      return null;
+      return { reason: !aligned ? 'Cambió la inclinación o hubo demasiada aceleración lateral.'
+        : 'El frenado no coincide con el impulso y su ventana.' };
     }
     if (signed >= c.shakeThreshold) candidate.impulse++;
     candidate.brake = braking ? candidate.brake + 1 : 0;

@@ -37,7 +37,7 @@ test('pantalla completa se solicita con un clic y la salida desarma el control l
   await page.getByText('Simulador de escritorio', { exact: true }).click();
   await page.getByRole('button', { name: 'Activar simulación' }).click();
   await page.getByRole('button', { name: 'Calibrar' }).click();
-  await expect(gesture(page)).toHaveText('Neutral');
+  await expect(gesture(page)).toHaveText('DETENER');
   await page.keyboard.down('h');
   await page.locator('#sim-beta').evaluate(slider => { slider.value = 30; });
   await expect(page.locator('#command')).toHaveText('AVANZAR · Local');
@@ -87,7 +87,7 @@ async function calibratedSensors(page) {
   await page.goto('./');
   await page.getByRole('button', { name: 'Activar sensores' }).click();
   await page.getByRole('button', { name: 'Calibrar' }).click();
-  await expect(gesture(page)).toHaveText('Neutral');
+  await expect(gesture(page)).toHaveText('DETENER');
 }
 
 async function rotate(page, type) {

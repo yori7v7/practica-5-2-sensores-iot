@@ -13,7 +13,7 @@ async function enableSimulation(page) {
   }
   await page.getByRole('button', { name: 'Activar simulación' }).click();
   await page.getByRole('button', { name: 'Calibrar' }).click();
-  await expect(gesture(page)).toHaveText('Neutral');
+  await expect(gesture(page)).toHaveText('DETENER');
 }
 
 async function prepareDesktop(page, mode) {
@@ -116,7 +116,7 @@ test('puede cancelar y obvia un permiso tardío, manteniendo una sola fuente', a
   });
   await expect(page.locator('#sensor-status')).toHaveText('Simulados');
   await expect(page.locator('#angle-alpha')).toHaveText('0.0');
-  await expect(gesture(page)).toHaveText('Neutral');
+  await expect(gesture(page)).toHaveText('DETENER');
 });
 
 test('permiso de Motion pendiente permite orientación y cambiar directamente al simulador', async ({ page }) => {
@@ -207,7 +207,7 @@ test('perfil sintético suspende el movimiento y exige neutral antes de admitir 
   await page.keyboard.down('Enter');
   await expect(hint(page)).toContainText('Vuelve a neutral antes de usar otro control.');
   await tilt(0);
-  await expect(gesture(page)).toHaveText('Neutral');
+  await expect(gesture(page)).toHaveText('DETENER');
   await page.keyboard.up('Enter');
   await tilt(-30);
   await expect(command(page)).toHaveText('RETROCEDER · Local');
@@ -230,7 +230,7 @@ test('eventos sintéticos con gravedad y teléfono vertical confirman un claxon 
     setInterval(window.emitPose, 30);
   });
   await page.getByRole('button', { name: 'Calibrar' }).click();
-  await expect(gesture(page)).toHaveText('Neutral');
+  await expect(gesture(page)).toHaveText('DETENER');
   await expect(detector(page)).toContainText('Acel. con gravedad');
   await expect(detector(page)).toHaveAttribute('data-shake-state', 'ready');
   await page.keyboard.down('h');
@@ -241,7 +241,7 @@ test('eventos sintéticos con gravedad y teléfono vertical confirman un claxon 
   expect(await codes(page)).toEqual([128]);
   await expect(command(page)).toHaveText('DETENER · Local');
   await expect(page.locator('#state-badge')).toHaveText('Armado');
-  await expect(gesture(page)).toHaveText('Neutral');
+  await expect(gesture(page)).toHaveText('DETENER');
   await page.keyboard.up('h');
   expect(await codes(page)).toEqual([128, 0]);
 });
@@ -272,7 +272,7 @@ test('Chrome horizontal mantiene STOP y el simulador tras rechazar sensores fís
   expect(await codes(page)).toEqual([0, 1, 0]);
 
   await page.getByRole('button', { name: 'Centrar valores' }).click();
-  await expect(gesture(page)).toHaveText('Neutral');
+  await expect(gesture(page)).toHaveText('DETENER');
   await page.keyboard.down('h');
   await dragForward(page);
   await expect(command(page)).toHaveText('AVANZAR · Local');
@@ -302,7 +302,7 @@ for (const [mode, detail] of [
 
     await page.getByRole('button', { name: 'Centrar valores' }).click();
     await page.getByRole('button', { name: 'Calibrar' }).click();
-    await expect(gesture(page)).toHaveText('Neutral');
+    await expect(gesture(page)).toHaveText('DETENER');
     await page.keyboard.down('h');
     await dragForward(page);
     await expect(command(page)).toHaveText('AVANZAR · Local');
@@ -322,7 +322,7 @@ for (const cause of ['giro de pantalla', 'lectura inválida']) {
         { alpha: 0, beta: window.testBeta, gamma: 0 })), 50);
     });
     await page.getByRole('button', { name: 'Calibrar' }).click();
-    await expect(gesture(page)).toHaveText('Neutral');
+    await expect(gesture(page)).toHaveText('DETENER');
     await page.keyboard.down('h');
     await page.evaluate(() => { window.testBeta = -30; });
     await expect(command(page)).toHaveText('AVANZAR · Local');

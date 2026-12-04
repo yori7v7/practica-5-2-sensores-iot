@@ -9,7 +9,7 @@ export function arbitrate({ orientation, manual, shake }) {
     .filter(code => code != null);
   if (codes.length > 1) return { kind: 'conflict', code: STOP };
   if (!codes.length) return { kind: 'neutral', code: STOP };
-  return { kind: 'candidate', code: codes[0] };
+  return { kind: orientation.kind === 'turn' && manual == null && shake == null ? 'turn' : 'candidate', code: codes[0] };
 }
 
 export class CommandController {
@@ -71,15 +71,16 @@ export class CommandController {
       return;
     }
     if (intent.kind === 'neutral' || intent.kind === 'suspended') {
-      if (this.active !== null) this.emit(STOP, now, intent.kind === 'neutral' ? 'Posición neutral.' : 'Orientación suspendida por sacudida.');
+      if (this.active !== null) this.emit(STOP, now, intent.kind === 'neutral' ? 'Posición neutral.'
+        : intent.reason ?? 'Orientación suspendida por sacudida.');
       this.active = null;
       this.pending = null;
-      this.discreteLatched = false;
+      if (intent.kind === 'neutral') this.discreteLatched = false;
       this.setState('ARMADO');
       return;
     }
     const command = COMMANDS[intent.code];
-    if (!['candidate', 'shake'].includes(intent.kind) || !command || command.kind === 'stop' ||
+    if (!['candidate', 'shake', 'turn'].includes(intent.kind) || !command || command.kind === 'stop' ||
       !this.available.has(command.code) || command.requires.some(code => !this.available.has(code))) {
       this.stop(now, 'Entrada o capacidad no disponible.', { error: true });
       return;
@@ -88,7 +89,12 @@ export class CommandController {
       this.pending = null;
       return;
     }
-    if (command.kind === 'discrete' && this.active !== null) {
+    if (intent.kind === 'turn' && this.active !== null && COMMANDS[this.active].kind === 'direction') {
+      this.emit(STOP, now, 'Fin del desplazamiento antes del giro.');
+      this.active = null;
+      this.pending = null;
+      this.setState('ARMADO');
+    } else if (command.kind === 'discrete' && this.active !== null) {
       this.stop(now, 'Vuelve a neutral antes de activar una función.', { force: true });
       return;
     }

@@ -16,10 +16,10 @@ async function physicalFixture(page) {
   await page.getByRole('button', { name: 'Activar sensores' }).click();
   await page.evaluate(() => {
     window.pose = { alpha: 0, beta: 90, gamma: 0 };
-    setInterval(() => dispatchEvent(new DeviceOrientationEvent('deviceorientation', window.pose)), 50);
+    window.poseTimer = setInterval(() => dispatchEvent(new DeviceOrientationEvent('deviceorientation', window.pose)), 50);
   });
   await page.getByRole('button', { name: 'Calibrar' }).click();
-  await expect(gesture(page)).toHaveText('Neutral');
+  await expect(gesture(page)).toHaveText('DETENER');
 }
 
 const setPose = (page, alpha, beta, gamma) => page.evaluate(pose => { window.pose = pose; }, { alpha, beta, gamma });
@@ -38,29 +38,26 @@ test('orientación física sintética cerca de vertical reconoce los sentidos fr
     await expect(page.locator('#angle-gamma')).toHaveText(gamma.toFixed(1));
     await expect(page.locator('#heading-value')).toHaveText('0°');
     await setPose(page, 0, 90, 0);
-    await expect(gesture(page)).toHaveText('Neutral');
+    await expect(gesture(page)).toHaveText('DETENER');
   }
   await page.keyboard.up('h');
   expect(await codes(page)).toEqual([1, 0, 2, 0, 8, 0, 4, 0]);
 });
 
-test('giro sintético sobre la vertical es discreto y conserva DETENER ante inclinación simultánea', async ({ page }) => {
+test('el rumbo sintético sobre la vertical es telemetría y permite inclinar el teléfono', async ({ page }) => {
   await physicalFixture(page);
   await page.keyboard.down('h');
   await setPose(page, 340, 90, 0);
-  await expect(command(page)).toHaveText('VELOCIDAD · Local');
   await setPose(page, 320, 90, 20); // Mismo rumbo mundial con otra representación de Euler.
   await expect(page.locator('#heading-value')).toHaveText('20°');
-  await expect(page.locator('#console-log li[data-code]')).toHaveCount(1);
+  await expect(gesture(page)).toHaveText('DETENER');
+  expect(await codes(page)).toEqual([]);
   await setPose(page, 0, 90, 0);
-  await expect(gesture(page)).toHaveText('Neutral');
-  await setPose(page, 20, 90, 0);
-  await expect(command(page)).toHaveText('LUCES · Local');
+  await expect(gesture(page)).toHaveText('DETENER');
   await setPose(page, 20, 73, 0);
-  await expect(command(page)).toHaveText('DETENER · Local');
-  await expect(page.locator('#state-badge')).toHaveText('Desarmado');
+  await expect(command(page)).toHaveText('AVANZAR · Local');
   await page.keyboard.up('h');
-  expect(await codes(page)).toEqual([32, 0, 16, 0]);
+  expect(await codes(page)).toEqual([1, 0]);
 });
 
 test('diagonal pequeña, teléfono gráfico recto en neutral y ayuda móvil', async ({ page }) => {
@@ -69,7 +66,7 @@ test('diagonal pequeña, teléfono gráfico recto en neutral y ayuda móvil', as
   await page.locator('#sim-title').click();
   await page.locator('#sim-toggle').click();
   await page.getByRole('button', { name: 'Calibrar' }).click();
-  await expect(gesture(page)).toHaveText('Neutral');
+  await expect(gesture(page)).toHaveText('DETENER');
   const phone = page.locator('#phone');
   const straight = () => phone.evaluate(element => new DOMMatrix(getComputedStyle(element).transform).isIdentity);
   const values = (beta, gamma) => page.evaluate(([beta, gamma]) => {
@@ -87,7 +84,7 @@ test('diagonal pequeña, teléfono gráfico recto en neutral y ayuda móvil', as
   expect(centered).toBe(true);
   await page.keyboard.down('h');
   await values(4, 4);
-  await expect(gesture(page)).toHaveText('Neutral');
+  await expect(gesture(page)).toHaveText('DETENER');
   expect(await straight()).toBe(true);
   await values(8, 8);
   await expect(command(page)).toHaveText('AVANZAR_DERECHA · Local');
@@ -98,9 +95,78 @@ test('diagonal pequeña, teléfono gráfico recto en neutral y ayuda móvil', as
   await page.keyboard.up('h');
   expect(await codes(page)).toEqual([9, 0]);
   await values(0, 0);
-  await expect(gesture(page)).toHaveText('Neutral');
+  await expect(gesture(page)).toHaveText('DETENER');
   await expect.poll(straight).toBe(true);
   await page.getByText('Cómo usar el control').click();
-  await expect(page.getByText(/Gira a la izquierda para luces/)).toBeVisible();
+  await expect(page.getByText(/Antihorario activa luces/)).toBeVisible();
   await expect(page.getByText(/Sacude brevemente de arriba hacia abajo/)).toBeVisible();
+});
+
+test('trayectoria sintética de lateral a volante detiene primero y bloquea el regreso hasta neutral', async ({ page }) => {
+  await physicalFixture(page);
+  await page.keyboard.down('h');
+  await setPose(page, 270, 70, 90);
+  await expect(command(page)).toHaveText('DERECHA · Local');
+  await setPose(page, 270, 35, 90);
+  await expect(gesture(page)).toHaveText('Giro de volante en transición.');
+  expect(await codes(page)).toEqual([8, 0]);
+  await setPose(page, 270, 1, 90);
+  await expect(command(page)).toHaveText('VELOCIDAD · Local');
+  await page.waitForTimeout(350);
+  expect(await codes(page)).toEqual([8, 0, 32]);
+  await setPose(page, 270, 60, 90);
+  await expect(gesture(page)).toHaveText('Giro de volante en transición.');
+  await page.waitForTimeout(350);
+  expect(await codes(page)).toEqual([8, 0, 32, 0]);
+  await setPose(page, 0, 90, 0);
+  await expect(gesture(page)).toHaveText('DETENER');
+
+  // Paso rápido por inclinación lateral antes de llegar al volante antihorario.
+  await setPose(page, 90, 70, -90);
+  await setPose(page, 90, 0, -90);
+  await expect(command(page)).toHaveText('LUCES · Local');
+  await page.keyboard.up('h');
+  expect(await codes(page)).toEqual([8, 0, 32, 0, 16, 0]);
+});
+
+test('sacudida sintética con rumbo incidental y eventos cruzados deja admitir avance y retroceso', async ({ page }) => {
+  await physicalFixture(page);
+  await page.evaluate(() => {
+    clearInterval(window.poseTimer);
+    setInterval(() => {
+      const now = performance.now();
+      const elapsed = window.shakeAt === undefined ? -1 : now - window.shakeAt;
+      const acceleration = elapsed < 0 ? 0 : elapsed < 100 ? -7 : elapsed < 155 ? 0 : elapsed < 280 ? 7 : 0;
+      const alpha = window.pose.alpha;
+      const beta = elapsed > 0 && elapsed < 280 ? 90 + 2 * Math.sin(elapsed / 35) : window.pose.beta;
+      dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha, beta, gamma: 0 }));
+      const motion = new DeviceMotionEvent('devicemotion', {
+        accelerationIncludingGravity: { x: 0, y: 9.81 + acceleration, z: 0 },
+      });
+      // El evento de aceleración llega después de una orientación más nueva.
+      Object.defineProperty(motion, 'timeStamp', { value: now - 12 });
+      dispatchEvent(motion);
+    }, 35);
+  });
+  await expect(page.locator('#motion-note')).toHaveAttribute('data-shake-state', 'ready');
+  await page.keyboard.down('h');
+  await page.evaluate(() => {
+    window.pose.alpha = 332;
+    window.shakeAt = performance.now();
+  });
+  await expect(command(page)).toHaveText('CLAXON · Local');
+  expect(await codes(page)).toEqual([128]);
+  await expect(gesture(page)).toHaveText('DETENER');
+  await expect(page.locator('#heading-value')).toHaveText('28°');
+  expect(await codes(page)).toEqual([128, 0]);
+  await setPose(page, 0, 90, 0);
+  await expect(page.locator('#heading-value')).toHaveText('0°');
+  await setPose(page, 0, 71, 0);
+  await expect(command(page)).toHaveText('AVANZAR · Local');
+  await setPose(page, 0, 90, 0);
+  await expect(gesture(page)).toHaveText('DETENER');
+  await setPose(page, 0, 109, 0);
+  await expect(command(page)).toHaveText('RETROCEDER · Local');
+  await page.keyboard.up('h');
+  expect(await codes(page)).toEqual([128, 0, 1, 0, 2, 0]);
 });

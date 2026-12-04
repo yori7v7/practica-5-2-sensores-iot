@@ -14,7 +14,7 @@ async function simulator(page) {
   await page.getByText('Simulador de escritorio', { exact: true }).click();
   await page.getByRole('button', { name: 'Activar simulación' }).click();
   await page.getByRole('button', { name: 'Calibrar' }).click();
-  await expect(page.locator('#gesture')).toHaveText('Neutral');
+  await expect(page.locator('#gesture')).toHaveText('DETENER');
 }
 
 test('escritorio renderiza recursos locales y muestra estados iniciales', async ({ page }, testInfo) => {
@@ -59,7 +59,7 @@ test('diagonal después de calibrar, sin ráfagas y con parada al soltar H', asy
   await expect(page.locator('#gesture')).toHaveText('Avanzar a la derecha');
   await expect(commands(page)).toHaveCount(0);
   await setValues(page, { beta: 0, gamma: 0 });
-  await expect(page.locator('#gesture')).toHaveText('Neutral');
+  await expect(page.locator('#gesture')).toHaveText('DETENER');
   await page.keyboard.down('h');
   await expect(page.locator('#enable')).toHaveAttribute('aria-pressed', 'true');
   await setValues(page, { beta: 30, gamma: 23, z: 8.5 });
@@ -115,12 +115,12 @@ test('puntero sostenido y liberación fuera del botón provocan STOP', async ({ 
 test('rotación y sacudida simulada disparan funciones discretas y parada prioritaria', async ({ page }) => {
   await simulator(page);
   await page.keyboard.down('h');
-  await setValues(page, { alpha: 327 });
+  await setValues(page, { gamma: -90 });
   await expect(page.locator('#command')).toHaveText('LUCES · Local');
   await page.waitForTimeout(500);
   expect(await codes(page)).toEqual([16]);
-  await setValues(page, { alpha: 0 });
-  await expect(page.locator('#gesture')).toHaveText('Neutral');
+  await setValues(page, { gamma: 0 });
+  await expect(page.locator('#gesture')).toHaveText('DETENER');
   await page.getByRole('button', { name: 'Simular claxon ↓' }).click();
   await expect(page.locator('#command')).toHaveText('CLAXON · Local');
   await expect(page.locator('#motion-note')).toHaveAttribute('data-shake-state', 'ready');
@@ -138,11 +138,13 @@ test('conflicto, giro de pantalla y página oculta desarman sin rearme automáti
   await page.keyboard.down('h');
   await setValues(page, { beta: 28 });
   await expect(page.locator('#command')).toHaveText('AVANZAR · Local');
-  await setValues(page, { alpha: 37 });
+  await page.getByRole('button', { name: 'Derecha', exact: true }).focus();
+  await page.keyboard.down('Enter');
   await expect(page.locator('#gesture')).toHaveText('Conflicto · Detener');
   await expect(page.locator('#state-badge')).toHaveText('Desarmado');
-  await setValues(page, { beta: 0, alpha: 0 });
-  await expect(page.locator('#gesture')).toHaveText('Neutral');
+  await page.keyboard.up('Enter');
+  await setValues(page, { beta: 0 });
+  await expect(page.locator('#gesture')).toHaveText('DETENER');
   await expect(page.locator('#state-badge')).toHaveText('Desarmado');
   await page.keyboard.up('h');
   await page.keyboard.down('h');
@@ -182,7 +184,7 @@ test('eventos de dispositivo sintéticos, lectura cruda y caducidad detienen un 
   await expect(page.locator('#accel-z')).toHaveText('9.81');
   await expect(page.locator('#motion-note')).toContainText('con gravedad');
   await page.getByRole('button', { name: 'Calibrar' }).click();
-  await expect(page.locator('#gesture')).toHaveText('Neutral');
+  await expect(page.locator('#gesture')).toHaveText('DETENER');
   await page.keyboard.down('h');
   await page.evaluate(() => { window.sample.beta = 30; });
   await expect(page.locator('#command')).toHaveText('RETROCEDER · Local');

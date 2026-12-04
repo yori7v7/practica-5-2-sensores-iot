@@ -1,17 +1,11 @@
 import { CONFIG, STOP, TILT_COMMANDS, TURN_COMMANDS } from './config.js';
 import { circularDifference, deviceAngles, deviceRotation, normalizeRotation,
-  relativePose, rotationDot, screenRight } from './rotation.js';
+  relativePose, rotationDot, screenNormalVertical, screenRight, screenTurn } from './rotation.js';
 
 export { circularDifference } from './rotation.js';
 export const validAngles = sample => Number.isFinite(sample?.alpha) && sample.alpha >= 0 && sample.alpha < 360 &&
   Number.isFinite(sample.beta) && Math.abs(sample.beta) <= 180 &&
   Number.isFinite(sample.gamma) && Math.abs(sample.gamma) <= 90;
-
-function axisZone(value, previous, enter, exit) {
-  if (value + 1e-9 >= enter || (previous === 1 && value + 1e-9 >= exit)) return 1;
-  if (value - 1e-9 <= -enter || (previous === -1 && value - 1e-9 <= -exit)) return -1;
-  return 0;
-}
 
 export class OrientationEngine {
   constructor(config = CONFIG) {
@@ -30,7 +24,7 @@ export class OrientationEngine {
   clearFilter() {
     this.filtered = null;
     this.sector = null;
-    this.turn = 0;
+    this.wheelPhase = 'idle';
   }
 
   beginCalibration() {
@@ -58,6 +52,7 @@ export class OrientationEngine {
     }
     this.neutralRotation = neutralRotation;
     this.right = right;
+    this.wheelAvailable = screenNormalVertical(neutralRotation) <= this.config.wheelMaxVerticalNormal;
     this.neutral = Object.freeze(deviceAngles(neutralRotation));
     this.window = null;
     this.calibrating = false;
@@ -78,8 +73,37 @@ export class OrientationEngine {
     return TILT_COMMANDS[this.sector];
   }
 
+  wheelIntent(wheel, pose, relative) {
+    if (!this.wheelAvailable) return null;
+    const { wheelTransition, wheelEnter, wheelExit, wheelMaxSwing, tiltExit } = this.config;
+    const magnitude = Math.abs(wheel.angle);
+    const aligned = wheel.swing <= wheelMaxSwing;
+    const side = wheel.angle < 0 ? 'left' : 'right';
+    if (this.wheelPhase === 'idle') {
+      if (!aligned || magnitude < wheelTransition) return null;
+      this.wheelPhase = 'approach';
+    }
+    if (magnitude < tiltExit && Math.hypot(pose.forward, pose.right) < tiltExit &&
+      Math.hypot(relative.forward, relative.right) < tiltExit) {
+      this.wheelPhase = 'idle';
+      this.sector = null;
+      return null;
+    }
+    if (this.wheelPhase === 'approach') {
+      if (!aligned || magnitude < wheelTransition) this.wheelPhase = 'return';
+      else if (magnitude + 1e-9 >= wheelEnter) this.wheelPhase = side;
+    }
+    if (this.wheelPhase === 'left' || this.wheelPhase === 'right') {
+      if (aligned && side === this.wheelPhase && magnitude + 1e-9 >= wheelExit) {
+        return { kind: 'turn', code: TURN_COMMANDS[side] };
+      }
+      this.wheelPhase = 'return';
+    }
+    return { kind: 'wheel-transition', code: null };
+  }
+
   update(sample, now = sample?.at) {
-    const { sampleMaxAgeMs, sampleMaxGapMs, filterWeight, turnEnter, turnExit } = this.config;
+    const { sampleMaxAgeMs, sampleMaxGapMs, filterWeight } = this.config;
     const at = sample?.at;
     if (!Number.isFinite(at) || !Number.isFinite(now) || now < at || now - at > sampleMaxAgeMs ||
       at <= this.lastAt || !validAngles(sample)) {
@@ -110,10 +134,10 @@ export class OrientationEngine {
       }
     }
     this.filtered = relative;
-    this.turn = axisZone(relative.heading, this.turn, turnEnter, turnExit);
+    const wheel = screenTurn(rotation, this.neutralRotation);
+    const wheelIntent = this.wheelIntent(wheel, pose, relative);
+    if (wheelIntent) return { ...wheelIntent, relative, pose, wheel };
     const tilt = this.tiltCode(relative);
-    if (this.turn && tilt !== STOP) return { kind: 'conflict', code: STOP, relative, pose };
-    if (this.turn) return { kind: 'turn', code: this.turn < 0 ? TURN_COMMANDS.left : TURN_COMMANDS.right, relative, pose };
-    return { kind: tilt === STOP ? 'neutral' : 'tilt', code: tilt, relative, pose };
+    return { kind: tilt === STOP ? 'neutral' : 'tilt', code: tilt, relative, pose, wheel };
   }
 }

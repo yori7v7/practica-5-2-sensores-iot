@@ -21,6 +21,7 @@ let simulation = false;
 let startingSensorsFrom = null;
 let orientation = null;
 let lastSample = null;
+let recentOrientations = [];
 let hold = null;
 let pulse = null;
 let shakePulse = null;
@@ -46,12 +47,23 @@ function expiration(now) {
 
 function checkShakeNeutral(now) {
   if (!shakeLocked) return;
-  if (shakePulse || trackingClaxon() || orientation.kind !== 'neutral') {
+  if (shakePulse || trackingClaxon() || !validNeutral()) {
     neutralSince = null;
   } else {
     neutralSince ??= now;
-    if (now - neutralSince >= CONFIG.stabilityMs) shakeLocked = false;
+    if (lastSample.at - neutralSince >= CONFIG.stabilityMs) {
+      shakeLocked = false;
+      neutralSince = null;
+    }
   }
+}
+
+function validNeutral() {
+  if (orientation?.kind !== 'neutral') return false;
+  const { pose, wheel } = orientation;
+  const turned = orientationEngine.wheelAvailable && wheel.swing <= CONFIG.wheelMaxSwing &&
+    Math.abs(wheel.angle) >= CONFIG.tiltEnter;
+  return !turned && Math.hypot(pose.forward, pose.right) < CONFIG.tiltEnter;
 }
 
 function intentAt(now) {
@@ -66,27 +78,37 @@ function intentAt(now) {
   if (shakePulse) return { kind: 'shake', code: shakePulse.code };
   checkShakeNeutral(now);
   if (shakeLocked) return { kind: 'suspended', code: null, tracking: trackingClaxon() };
+  if (orientation.kind === 'wheel-transition') {
+    return { kind: 'suspended', code: null, reason: 'Giro de volante en transición.' };
+  }
+  if (orientation.kind === 'turn' && ['tracking', 'cooldown'].includes(shakeResult.state)) {
+    return { kind: 'suspended', code: null, reason: 'Giro de volante en pausa por sacudida.' };
+  }
   return arbitrate({ orientation, manual: directions[0] ?? pulse?.code });
 }
 
 function evaluate(now = clock()) {
+  if (orientation?.kind === 'wheel-transition') {
+    pressedDirections.clear();
+    pulse = null;
+  }
   const intent = intentAt(now);
   const wasHeld = controls.held;
   controls.update(intent, now);
   if (!controls.held) {
     hold = null;
-    if (wasHeld && (intent.kind === 'conflict' || intent.kind === 'stop')) {
+    if (wasHeld) {
       pressedDirections.clear();
       pulse = null;
       shakePulse = simShake = null;
+      neutralSince = null;
       if (shakeResult.state === 'tracking') shakeResult = shakeEngine.invalidate();
-    }
-    if (wasHeld) {
       view.hint(intent.kind === 'conflict' ? 'Conflicto. Vuelve a neutral y habilita de nuevo.'
         : 'Control desarmado. Vuelve a neutral para habilitar.');
     }
   }
   view.intent(intent, controls.active);
+  view.diagnostics(orientation, shakeResult, intent, controls.pending?.code);
 }
 
 function disarm(reason, options) {
@@ -96,6 +118,7 @@ function disarm(reason, options) {
   screenNeutralSince = null;
   pulse = null;
   shakePulse = simShake = null;
+  neutralSince = null;
   if (shakeResult.state === 'tracking') {
     shakeEngine.interrupt();
     shakeResult = { state: 'resting', vertical: null };
@@ -118,6 +141,7 @@ function clearOrientation() {
   recoveringScreen = false;
   screenNeutralSince = null;
   orientation = lastSample = null;
+  recentOrientations = [];
   view.orientation(null, null, null);
   byId('calibrate').disabled = true;
 }
@@ -139,6 +163,9 @@ function acceptOrientation(sample, now, dispatch = true) {
   }
   if (recoveringScreen && (!lastSample || sample.at - lastSample.at > CONFIG.sampleMaxGapMs)) screenNeutralSince = null;
   lastSample = sample;
+  recentOrientations.unshift(sample);
+  // Se conservan ambas ventanas: de la recepción a Motion y de Motion a Orientation.
+  recentOrientations = recentOrientations.filter(item => sample.at - item.at <= 2 * CONFIG.shakeMaxSkewMs).slice(0, 32);
   byId('calibrate').disabled = orientationEngine.calibrating;
   view.orientation(sample, orientation, orientationEngine.neutral);
   if (wasCalibrating && orientationEngine.neutral) {
@@ -147,10 +174,7 @@ function acceptOrientation(sample, now, dispatch = true) {
     view.hint('Neutral fijado. Mantén habilitación para controlar.');
     view.log('Calibración neutral completada.');
   } else if (recoveringScreen) {
-    const { pose } = orientation;
-    const neutralNow = orientation.kind === 'neutral' && pose &&
-      Math.hypot(pose.forward, pose.right) < CONFIG.tiltEnter && Math.abs(pose.heading) < CONFIG.turnEnter;
-    if (neutralNow) {
+    if (validNeutral()) {
       screenNeutralSince ??= sample.at;
       if (sample.at - screenNeutralSince >= CONFIG.stabilityMs) {
         recoveringScreen = false;
@@ -168,6 +192,7 @@ function invalidOrientation(reason) {
   if (simulation) return;
   screenNeutralSince = null;
   lastSample = null;
+  recentOrientations = [];
   shakeResult = shakeEngine.invalidate();
   view.shake(shakeResult, false);
   orientation = orientationEngine.update(null, clock());
@@ -205,6 +230,7 @@ const sensors = new SensorManager({
 
 function suspendPhysicalControl() {
   lastSample = null;
+  recentOrientations = [];
   orientation = null;
   if (orientationEngine.neutral) orientationEngine.update(null, clock());
   else orientationEngine.reset();
@@ -223,7 +249,9 @@ function suspendPhysicalControl() {
 function acceptMotion(data, detail, at, now) {
   if (document.hidden) return;
   view.motion(data, detail);
-  shakeResult = data ? shakeEngine.update({ ...data, at }, lastSample, now) : shakeEngine.invalidate();
+  // El evento de orientación más reciente recibido puede tener una marca posterior a la aceleración.
+  const pairedOrientation = recentOrientations.find(sample => sample.at <= at);
+  shakeResult = data ? shakeEngine.update({ ...data, at }, pairedOrientation, now) : shakeEngine.invalidate(detail);
   view.shake(shakeResult, simulation);
   if (trackingClaxon() && orientationEngine.neutral) {
     shakeLocked = true;
@@ -264,7 +292,7 @@ function simulate(now) {
     const label = value + (axis.length > 1 ? '°' : ' m/s²');
     if (output.textContent !== label) output.textContent = label;
   }
-  const sample = { ...simulatedAngles(values), at: now };
+  const sample = { ...simulatedAngles(values, true), at: now };
   acceptOrientation(sample, now, false);
   const profile = simShake && simulatedAcceleration(simShake.direction, now - simShake.at, sample);
   if (!profile) simShake = null;
@@ -302,6 +330,10 @@ function emergencyStop() {
 }
 
 function manualNeedsNeutral() {
+  if (orientation?.kind === 'wheel-transition') {
+    view.hint('Vuelve a neutral antes de usar otro control.');
+    return true;
+  }
   if (!shakeLocked || shakePulse || trackingClaxon()) return false;
   view.hint('Vuelve a neutral antes de usar otro control.');
   return true;
@@ -365,7 +397,7 @@ byId('simulator').addEventListener('toggle', event => {
   event.target.querySelector('.summary-action').firstChild.nodeValue = event.target.open ? 'Cerrar ' : 'Abrir ';
 });
 byId('sim-neutral').addEventListener('click', () => {
-  const values = simulatorControls(orientationEngine.neutral);
+  const values = simulatorControls(orientationEngine.neutral, true);
   for (const [axis, input] of Object.entries(simInputs)) input.value = values[axis] ?? 0;
 });
 for (const button of document.querySelectorAll('[data-shake]')) {

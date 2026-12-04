@@ -24,17 +24,17 @@ test('clasifica neutral y ocho direcciones mediante beta y gamma', () => {
   }
 });
 
-test('límites e histéresis para inclinación y giro', () => {
+test('límites de inclinación y rumbo mundial sin función auxiliar', () => {
   const engine = calibrated();
   assert.equal(engine.update(simulated(275, 0, 9.99)).code, 0);
   assert.equal(engine.update(simulated(300, 0, 10)).code, 1);
   assert.equal(engine.update(simulated(325, 0, 7)).code, 1);
   assert.equal(engine.update(simulated(350, 0, 6.99)).code, 0);
   assert.equal(engine.update(simulated(375, 14.99)).code, 0);
-  assert.equal(engine.update(simulated(400, 15)).code, 32);
-  assert.equal(engine.update(simulated(425, 12)).code, 32);
+  assert.equal(engine.update(simulated(400, 15)).code, 0);
+  assert.equal(engine.update(simulated(425, 12)).code, 0);
   assert.equal(engine.update(simulated(450, 11.99)).code, 0);
-  assert.equal(engine.update(simulated(475, 345)).code, 16);
+  assert.equal(engine.update(simulated(475, 345)).code, 0);
 });
 
 test('alpha cruza 359/0 en ambos sentidos y normaliza 180', () => {
@@ -80,8 +80,10 @@ test('rechaza nulos, no finitos, ángulos fuera de rango y muestras atrasadas', 
   assert.equal(engine.update(sample(810), 810).kind, 'neutral');
 });
 
-test('inclinación y rotación simultáneas son un conflicto de familias', () => {
-  assert.equal(calibrated().update(simulated(275, 20, 24, -24)).kind, 'conflict');
+test('el rumbo mundial se mantiene como telemetría y conserva una inclinación simultánea', () => {
+  const result = calibrated().update(simulated(275, 20, 24, -24));
+  assert.equal(result.code, 5);
+  assert.ok(Math.abs(result.relative.heading - 20) < 1e-8);
 });
 
 function physical(beta, alpha = 0) {
@@ -153,19 +155,56 @@ test('cruzar ±90° con representaciones laterales equivalentes no introduce gir
   }
 });
 
-test('el giro sobre la vertical y la inclinación solo colisionan cuando ambos son reales', () => {
+test('representaciones equivalentes de un giro mundial no disparan auxiliares', () => {
   const engine = physical(90, 359);
   assert.equal(engine.update(sample(280, 0, 90)).code, 0);
   // Con el teléfono vertical, alpha y gamma pueden repartir el mismo rumbo mundial.
   const left = engine.update(sample(310, 10, 90, 10));
-  assert.equal(left.code, 16);
+  assert.equal(left.code, 0);
   const right = engine.update(sample(340, 340, 90, -4));
-  assert.equal(right.code, 32);
-  assert.equal(engine.update(sample(370, 20, 75)).kind, 'conflict');
+  assert.equal(right.code, 0);
+  assert.equal(engine.update(sample(370, 20, 75)).code, 1);
   assert.equal(engine.update(sample(400, 359, 75)).code, 1);
 });
 
 test('el neutral del simulador recupera los controles de una postura combinada', () => {
   const controls = { alpha: 350, beta: 38, gamma: -42 };
   assert.deepEqual(simulatorControls(simulatedAngles(controls)), controls);
+  assert.deepEqual(simulatorControls(simulatedAngles(controls, true), true), controls);
+});
+
+test('giros tipo volante a ambos lados se distinguen de las inclinaciones laterales normales', () => {
+  for (const [side, tilt, turn] of [[1, 8, 32], [-1, 4, 16]]) {
+    const engine = physical(90);
+    const alpha = side > 0 ? 270 : 90;
+    assert.equal(engine.update(sample(280, alpha, 60, 90 * side)).code, tilt);
+    const full = engine.update(sample(310, alpha, 1, 90 * side));
+    assert.equal(full.code, turn);
+    assert.ok(Math.abs(full.wheel.angle - 89 * side) < 1e-8);
+  }
+});
+
+test('zona de transición, histéresis y retorno bloquean desplazamientos o giros repetidos', () => {
+  const engine = physical(90);
+  const position = (at, right) => engine.update({
+    at, ...simulatedAngles({ alpha: 0, beta: 0, gamma: right }, true),
+  });
+  assert.equal(position(280, 49).code, 8);
+  assert.equal(position(310, 51).kind, 'wheel-transition');
+  assert.equal(position(340, 69).kind, 'wheel-transition');
+  assert.equal(position(370, 70).code, 32);
+  assert.equal(position(400, 56).code, 32);
+  assert.equal(position(430, 54).kind, 'wheel-transition');
+  assert.equal(position(460, -90).kind, 'wheel-transition');
+  assert.equal(position(490, -28).kind, 'wheel-transition');
+  assert.equal(position(520, 0).code, 0);
+  assert.equal(position(550, -78).code, 16);
+});
+
+test('girar sobre la vertical mundial no activa el volante aun desde una postura inclinada', () => {
+  for (const beta of [0, 45, 60, 89, 90, 110]) {
+    for (const alpha of [65, 90, 135, 180, 260, 359]) {
+      assert.equal(physical(beta).update(sample(280, alpha, beta)).code, 0);
+    }
+  }
 });

@@ -1,6 +1,7 @@
 const RAD = Math.PI / 180;
 const EPSILON = 1e-8;
 const IDENTITY = [1, 0, 0, 0];
+const UPRIGHT = [Math.SQRT1_2, Math.SQRT1_2, 0, 0];
 const HORIZONTAL_RIGHT = [1, 0];
 
 export const circularDifference = (angle, base) => ((angle - base + 180) % 360 + 360) % 360 - 180;
@@ -65,16 +66,30 @@ export function relativePose(rotation, neutral, [rightX, rightY]) {
   };
 }
 
+export function screenTurn(rotation, neutral) {
+  // Q neutral^-1 * Q actual expresa el giro en los ejes de la pantalla calibrada.
+  const [w, x, y, z] = multiply(conjugate(neutral), rotation);
+  return {
+    angle: circularDifference(-2 * Math.atan2(z, w) / RAD, 0),
+    swing: 2 * Math.atan2(Math.hypot(x, y), Math.hypot(w, z)) / RAD,
+  };
+}
+
+export function screenNormalVertical([, x, y]) {
+  return Math.abs(1 - 2 * (x * x + y * y));
+}
+
 // Valores positivos del simulador conservan el sentido del gesto, también en diagonales grandes.
-export function simulatedAngles({ alpha, beta, gamma }) {
+export function simulatedAngles({ alpha, beta, gamma }, upright = false) {
   const radius = Math.hypot(beta, gamma);
   const half = radius * RAD / 2;
   const scale = radius === 0 ? 0 : Math.sin(half) / radius;
-  return deviceAngles(multiply([Math.cos(half), -beta * scale, gamma * scale, 0], worldYaw(alpha)));
+  const rotation = multiply([Math.cos(half), -beta * scale, gamma * scale, 0], worldYaw(alpha));
+  return deviceAngles(upright ? multiply(rotation, UPRIGHT) : rotation);
 }
 
-export function simulatorControls(angles) {
+export function simulatorControls(angles, upright = false) {
   if (!angles) return { alpha: 0, beta: 0, gamma: 0 };
-  const pose = relativePose(deviceRotation(angles), IDENTITY, HORIZONTAL_RIGHT);
+  const pose = relativePose(deviceRotation(angles), upright ? UPRIGHT : IDENTITY, HORIZONTAL_RIGHT);
   return { alpha: (Math.round(pose.heading) + 360) % 360, beta: Math.round(pose.forward), gamma: Math.round(pose.right) };
 }

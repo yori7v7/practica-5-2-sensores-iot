@@ -1,5 +1,6 @@
 export const CONFIG = Object.freeze({
-  tiltEnter: 10, tiltExit: 7, sectorHysteresis: 6, turnEnter: 15, turnExit: 12,
+  tiltEnter: 10, tiltExit: 7, sectorHysteresis: 6,
+  wheelTransition: 50, wheelEnter: 70, wheelExit: 55, wheelMaxSwing: 30, wheelMaxVerticalNormal: 0.7,
   stabilityMs: 250, neutralJitter: 3, filterWeight: 0.4,
   visualTimeMs: 95, visualGain: 0.5, visualTiltLimit: 22, visualTurnLimit: 20,
   sampleMaxAgeMs: 500, sampleMaxGapMs: 500, updateMs: 50,

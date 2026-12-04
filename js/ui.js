@@ -1,6 +1,4 @@
 import { COMMANDS, CONFIG, SHAKE_COMMANDS, STOP } from './config.js';
-import { API_STATUS } from './api-client.js';
-import { WSS_STATUS } from './ws-client.js';
 import { circularDifference } from './rotation.js';
 
 export const byId = id => document.getElementById(id);
@@ -35,11 +33,6 @@ export class ControlView {
       output.setAttribute('aria-live', 'off');
     }
 
-    write(byId('api-status'), API_STATUS.api);
-    write(byId('rds-status'), API_STATUS.database);
-    write(byId('http-status'), API_STATUS.http);
-    write(byId('wss-status'), WSS_STATUS.connection);
-    write(byId('ws-event'), WSS_STATUS.event);
   }
 
   setSource(simulation) {

@@ -8,9 +8,9 @@ La aplicación interpreta la orientación del teléfono y registra intenciones d
 
 ## Publicación de prueba sensorial
 
-GitHub Pages publica la raíz de `main`. El modo predeterminado asigna el giro de volante izquierdo a LUCES y el derecho a CLAXON. La aplicación conserva la política `connect-src 'none'`. [Abrir IoT Sensor Control por HTTPS](https://yori7v7.github.io/practica-5-2-sensores-iot/) · [Revisión de respaldo `04c9ccc`](https://github.com/yori7v7/practica-5-2-sensores-iot/commit/04c9ccc9888b8f0fbcf8743dc49f36ab006cd1d3)
+GitHub Pages sigue publicando la revisión sensorial `331a6f0` de `main`, con la política `connect-src 'none'`. El giro de volante izquierdo activa LUCES y el derecho activa CLAXON. [Abrir IoT Sensor Control por HTTPS](https://yori7v7.github.io/practica-5-2-sensores-iot/) · [Revisión sensorial](https://github.com/yori7v7/practica-5-2-sensores-iot/commit/331a6f02854491dceeda18d44dbb849504017dda)
 
-La publicación permite solicitar permisos desde **Activar sensores**. El usuario ya comprobó físicamente el giro derecho cuando accionaba VELOCIDAD. Falta comprobar su nueva asignación a CLAXON en el POCO F3. El simulador registra comandos en el navegador.
+El usuario confirmó en el POCO F3 el mapeo sensorial definitivo de `331a6f0`. Los perfiles de sacudida conservan su carácter experimental.
 
 ## Iniciar en Windows
 
@@ -22,6 +22,8 @@ npm.cmd start
 ```
 
 Abre [IoT Sensor Control en loopback](http://127.0.0.1:4173/practica-5-2-sensores-iot/). El servidor escucha en `127.0.0.1`. Las rutas de la aplicación son relativas y la ruta local reproduce el prefijo previsto de GitHub Pages. Bootstrap 5.3.9 y su licencia se sirven desde el proyecto. El simulador funciona sin servicios externos.
+
+Para revisar el panel de Fase 4, abre el [laboratorio REST/WSS local](http://127.0.0.1:4173/practica-5-2-sensores-iot/?laboratorio=1). Usa `comprador@example.test` y cualquier texto ficticio como contraseña. Los indicadores identifican los dobles de laboratorio. Puedes calibrar el simulador y habilitar el transporte ficticio desde el panel. La configuración `AWS_ENABLED` permanece desactivada. [Pruebas y siguiente preflight](docs/integracion-5.2.md)
 
 ## Usar el control
 
@@ -82,7 +84,8 @@ En **Cómo usar el control → Diagnóstico de gestos → Copiar resumen del int
 - `js/command-controller.js` arbitra candidatos y aplica temporización mediante un adaptador local, sin DOM. Los estados visibles son Desarmado, Armado, Simulando y Error. Una pérdida de orientación válida, giro de pantalla, cambio de fuente o pérdida de foco desarma. El rearme es manual.
 - `js/shake-engine.js` proyecta la aceleración en la vertical del mundo con la orientación original del teléfono, sin usar el ángulo relativo de la calibración del mando. Cuando falta la aceleración lineal, valida una referencia de gravedad en reposo antes de compensar la lectura. Con muestras incompatibles o atrasadas suspende el detector.
 - `js/shake-sync.js` sincroniza solo las muestras del detector de sacudidas. Procesa por marca de tiempo, usa orientación exacta o previa fresca y puede esperar hasta 36 ms si falta el emparejamiento. Interpola entre dos orientaciones que encierran la muestra si están separadas como máximo 60 ms. Los límites de 120 ms de antigüedad y 100 ms de hueco de aceleración se conservan.
-- `js/app.js` y `js/ui.js` enlazan la captura, la interfaz y la consola. El dibujo del teléfono se centra en neutral y usa amortiguación y límites propios. Los botones del simulador pasan estímulos sintéticos al mismo detector. **Diagnóstico de gestos** conserva extremos, intervalos y el resultado del último intento. Los datos se consultan localmente. La política `connect-src 'none'` bloquea Fetch y WebSocket.
+- `js/app.js` y `js/ui.js` enlazan la captura, la interfaz y la consola. El dibujo del teléfono se centra en neutral y usa amortiguación y límites propios. Los botones del simulador pasan estímulos sintéticos al mismo detector. **Diagnóstico de gestos** conserva extremos, intervalos y el resultado del último intento. Los datos se consultan localmente.
+- `js/lab-session.js`, `js/remote-control.js` y `js/connection-panel.js` conectan las transiciones del controlador con REST y observación WSS. La CSP de integración permite únicamente HTTPS y WSS al host previsto de AWS. El laboratorio usa dobles en memoria.
 
 Los perfiles de sacudida suspenden inclinaciones y giros durante el reconocimiento. El descenso confirmado activa CLAXON y el frenado se consume en el mismo gesto. Al terminar se exige neutral estable antes de admitir otro movimiento.
 
@@ -95,8 +98,8 @@ npm.cmd run test:browser
 
 Playwright puede usar Chrome en su ubicación habitual de Windows. Si no hay un navegador disponible, instala el Chromium de Playwright con `npx.cmd playwright install chromium`. El servidor de prueba arranca automáticamente si el puerto está libre.
 
-Esta revisión aprobó 66 de 66 pruebas de Node y 45 de 45 de Playwright en Chrome. Las validaciones humanas comunicadas y las regresiones sintéticas se conservan en [Pruebas locales](docs/pruebas-locales-5.2.md).
+La rama de integración aprobó 75 de 75 pruebas de Node y 47 de 47 de Playwright en Chrome. Se conservaron las 111 pruebas de la revisión sensorial. [Pruebas sensoriales](docs/pruebas-locales-5.2.md) · [Pruebas de transporte](docs/integracion-5.2.md)
 
 ## Alcance siguiente
 
-Queda pendiente comprobar en el POCO F3 el pulso de claxon al girar a la derecha y el retorno a neutral. La validación física satisfactoria de los perfiles de sacudida sigue pendiente. La ficha académica y los contratos de auditoría se conservan en [Fase 1](auditoria-contratos-5.2.md) y [Guía de Swagger y Postman](docs/preflight-manual-5.2.md).
+Queda pendiente el ensayo autenticado con AWS, el preflight de DETENER con Postman y la comprobación de observación simultánea en CONTROL y 5.2. La validación física satisfactoria de los perfiles de sacudida sigue pendiente. [Auditoría de Fase 1](auditoria-contratos-5.2.md) · [Guía de Swagger y Postman](docs/preflight-manual-5.2.md)

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#100e12">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://100-30-4-62.nip.io wss://100-30-4-62.nip.io; base-uri 'none'; form-action 'none'">
   <title>IoT Sensor Control</title>
   <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg">
   <link rel="stylesheet" href="./assets/vendor/bootstrap/bootstrap.min.css">
@@ -19,7 +19,7 @@
         <img src="./assets/favicon.svg" alt="" width="38" height="38">
         <div><h1>IoT Sensor Control</h1><p>HJ2025-1D <span>·</span> RC-IOT-001</p></div>
       </div>
-      <div class="mode"><span aria-hidden="true"></span> Modo local</div>
+      <div class="mode"><span aria-hidden="true"></span><div id="transport-mode">Modo local</div></div>
     </div>
   </header>
 
@@ -215,6 +215,39 @@
         <textarea id="shake-trace-text" class="w-100 bg-dark text-light" rows="6" readonly hidden aria-label="Última traza para copiar"></textarea>
       </details>
     </details>
+    <section class="panel mt-3 p-3" aria-labelledby="connection-title">
+      <div class="section-heading">
+        <div><h2 id="connection-title">Conexión del vehículo</h2><p>RC-IOT-001 · Unidad 1</p></div>
+        <button type="button" class="btn btn-panel" id="service-check" disabled>Comprobar servicios</button>
+      </div>
+      <p id="transport-target">Integración AWS desactivada en esta revisión.</p>
+      <form id="buyer-form" class="row g-2 align-items-end">
+        <label class="col-sm">Correo del comprador
+          <input id="buyer-email" type="email" class="form-control" autocomplete="off" required disabled>
+        </label>
+        <label class="col-sm">Contraseña
+          <input id="buyer-password" type="password" class="form-control" autocomplete="off" required disabled>
+        </label>
+        <div class="col-sm-auto d-flex flex-wrap gap-2">
+          <button type="submit" class="btn btn-panel" id="buyer-login" disabled>Iniciar sesión</button>
+          <button type="button" class="btn btn-panel" id="buyer-logout" disabled>Cerrar sesión</button>
+        </div>
+      </form>
+      <p class="mt-2" id="connection-feedback" role="status"></p>
+      <dl class="row g-2 mt-2">
+        <div class="col-sm"><dt>Vehículo autorizado</dt><dd id="authorized-vehicle">Sin sesión</dd></div>
+        <div class="col-sm"><dt>Despacho</dt><dd id="remote-dispatch">Sin verificar</dd></div>
+        <div class="col-sm"><dt>Solicitud REST</dt><dd id="http-request">Sin solicitud</dd></div>
+        <div class="col-sm"><dt>Correlación</dt><dd id="ws-correlation">Sin correlación</dd></div>
+      </dl>
+      <details class="help"><summary>Catálogo efectivo</summary><ul id="effective-catalog" class="ps-4"></ul></details>
+      <p class="mt-3"><label><input id="hardware-off" type="checkbox" disabled> Confirmo que el dispositivo y el hardware están desconectados.</label></p>
+      <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="btn btn-panel" id="select-remote" disabled>Habilitar modo remoto</button>
+        <button type="button" class="btn btn-panel" id="select-local" disabled>Volver a modo local</button>
+      </div>
+      <p class="mt-2 mb-0" id="transport-arm">Desarmado</p>
+    </section>
   </main>
 
   <footer class="shell footer">

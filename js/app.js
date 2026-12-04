@@ -1,4 +1,4 @@
-import { COMMANDS, CONFIG, SHAKE_COMMANDS, SHAKE_PROFILES, STOP } from './config.js';
+import { COMMANDS, CONFIG, DEMO, SHAKE_COMMANDS, SHAKE_PROFILES, STOP } from './config.js';
 import { OrientationEngine } from './orientation-engine.js';
 import { deviceRotation, relativePose, screenTurn, simulatedAngles, simulatorControls } from './rotation.js';
 import { SensorManager, portraitScreen, screenReference } from './sensor-manager.js';
@@ -7,6 +7,10 @@ import { ShakeSynchronizer } from './shake-sync.js';
 import { arbitrate, CommandController, localAdapter } from './command-controller.js';
 import { byId, bindHeld, ControlView } from './ui.js';
 import { bindPortraitLock } from './portrait-lock.js';
+import { AWS_ENABLED } from './remote-config.js';
+import { LabSession } from './lab-session.js';
+import { RemoteControl } from './remote-control.js';
+import { bindConnectionPanel } from './connection-panel.js';
 
 const clock = () => performance.now();
 const view = new ControlView();
@@ -15,8 +19,11 @@ const shakeEngine = new ShakeEngine();
 const shakeSync = new ShakeSynchronizer();
 const shakeSelector = byId('shake-sensitivity');
 const controls = new CommandController({
-  adapter: localAdapter((command, metadata) => view.command(command, metadata.reason)),
-  onState: state => view.state(state),
+  adapter: localAdapter((command, metadata) => {
+    if (!transport.remote || command.code === DEMO) view.command(command, metadata.reason);
+    else transport.send(command);
+  }),
+  onState: state => { view.state(state); renderConnection(); },
 });
 const simInputs = Object.fromEntries(['alpha', 'beta', 'gamma', 'x', 'y', 'z'].map(axis => [axis, byId('sim-' + axis)]));
 const pressedDirections = new Set();
@@ -37,6 +44,26 @@ let simShake = null;
 let calibrationFrame = null;
 let recoveringScreen = false;
 let screenNeutralSince = null;
+
+const labPreview = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname) &&
+  new URLSearchParams(location.search).get('laboratorio') === '1';
+const doubles = labPreview ? (await import('./lab-fixture.js')).createLabFixture() : {};
+const lab = new LabSession({ enabled: labPreview || AWS_ENABLED, ...doubles,
+  onChange: () => renderConnection(), onFault: reason => transport.exit(reason),
+  onEvent: event => transport.observe(event) });
+const transport = new RemoteControl({ lab,
+  onChange: () => renderConnection(), onDisarm: reason => disarm(reason),
+  onNotice: (message, code) => view.log(message, code) });
+const renderConnection = bindConnectionPanel({ lab, transport, simulated: labPreview, controls,
+  selectRemote: () => {
+    if ((simulation && !labPreview) || !fresh(clock()) || recoveringScreen || !validNeutral()) {
+      view.hint('Para el modo remoto, calibra los sensores físicos y mantén el teléfono en neutral.');
+      return;
+    }
+    disarm('Cambio a modo remoto.');
+    if (transport.enable()) view.hint('Modo remoto seleccionado. Mantén la habilitación desde neutral.');
+  },
+});
 
 const trackingShake = () => shakeResult.state === 'tracking';
 const directHorn = () => hornMode === 'orientation';
@@ -112,6 +139,7 @@ function evaluate(now = clock()) {
   if (!controls.held) {
     hold = null;
     if (wasHeld) {
+      if (transport.remote) transport.stop('Control desarmado.');
       pressedDirections.clear();
       pulse = null;
       shakePulse = simShake = null;
@@ -144,6 +172,7 @@ function disarm(reason, options) {
   }
   pressedDirections.clear();
   controls.stop(clock(), reason, options);
+  if (transport.remote) transport.stop(reason);
   if (wasHeld && !hadCommand && !options?.force) view.log(reason);
   if (wasHeld) view.hint(reason + ' Vuelve a neutral para habilitar.');
   view.intent(intentAt(clock()), null);
@@ -367,6 +396,7 @@ function acceptMotion(data, detail, at, now) {
 
 function switchSource(sim) {
   startingSensorsFrom = null;
+  transport.exit('Cambio de fuente.');
   disarm('Cambio de fuente.');
   if (sensors.state !== 'off') sensors.deactivate();
   clearOrientation();
@@ -402,6 +432,10 @@ function simulate(now) {
 
 function startHold(source) {
   if (hold !== null) return;
+  if (transport.remote && ((simulation && !labPreview) || transport.flight || !lab.gates().operate)) {
+    view.hint('Espera a que termine REST y comprueba las condiciones del modo remoto.');
+    return;
+  }
   if (!simulation && !portraitScreen(window)) {
     view.hint('Usa el teléfono en vertical o activa el simulador.');
     return;
@@ -614,11 +648,13 @@ if (window.screen?.orientation?.addEventListener) {
 
 window.addEventListener('blur', () => disarm('Ventana sin foco.'));
 window.addEventListener('pagehide', () => disarm('Página cerrada.'));
+window.addEventListener('offline', () => lab.offline());
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) disarm('Página oculta.');
 });
 
 setInterval(() => {
+  lab.check(transport.remote);
   if (document.hidden) return;
   const now = clock();
   if (simulation) simulate(now);
@@ -634,3 +670,4 @@ setInterval(() => {
 }, CONFIG.updateMs);
 
 view.log('Modo local. Los comandos se registran en este navegador.');
+renderConnection();

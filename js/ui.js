@@ -113,26 +113,30 @@ export class ControlView {
     write(note, prefix + ' · ' + messages[result.state] + vertical);
   }
 
-  diagnostics(orientation, shake, intent, pending, motionGap, lastRejection) {
+  diagnostics(orientation, shake, intent, pending, { profile, gapMs, lateral, rejection, attempt }) {
     const output = byId('gesture-debug-values');
     if (!output.parentElement.open) return;
     const { wheel, relative } = orientation ?? {};
     const candidate = shake.state === 'tracking'
-      ? COMMANDS[SHAKE_COMMANDS[shake.direction]]?.name ?? 'Descenso sin acción'
+      ? COMMANDS[SHAKE_COMMANDS[shake.direction]]?.name ?? 'Ascenso sin acción'
       : COMMANDS[pending ?? intent.code]?.name ?? '—';
     const reason = shake.reason ?? intent.reason ?? (
       shake.state === 'gravity' ? 'Esperando una referencia fiable de gravedad.'
         : shake.state === 'resting' ? 'El detector requiere reposo o más amplitud.' : '—');
     write(output, `Volante ${fixed(wheel?.angle)}° · Desviación ${fixed(wheel?.swing)}° · Rumbo ${fixed(relative?.heading)}° · ` +
       `Inclinación frontal ${fixed(relative?.forward)}° · Lateral ${fixed(relative?.right)}° · ` +
-      `Vertical ${fixed(shake.vertical)} m/s² · Intervalo de aceleración ${fixed(motionGap)} ms · ` +
-      `Candidato ${candidate} · Detector ${shake.state} · Motivo ${reason} · Último rechazo ${lastRejection ?? '—'}`);
+      `Vertical ${fixed(shake.vertical)} m/s² · Lateral ${fixed(lateral)} m/s² · Intervalo de aceleración ${fixed(gapMs)} ms · ` +
+      `Perfil ${profile} · Candidato ${candidate} · Detector ${shake.state} · Motivo ${reason} · Último rechazo ${rejection ?? '—'}`);
+    write(byId('shake-last-attempt'), attempt
+      ? `Último intento (${attempt.profile}) · Vertical mín. ${fixed(attempt.verticalMin, 2)} / máx. ${fixed(attempt.verticalMax, 2)} m/s² · ` +
+        `Lateral máx. ${fixed(attempt.lateralMax, 2)} m/s² · Intervalo ${fixed(attempt.gapMin)}–${fixed(attempt.gapMax || null)} ms · ${attempt.reason}`
+      : 'El último intento se mostrará aquí al terminar.');
   }
 
   intent(intent, active) {
     const labels = { invalid: 'Sin lectura válida', uncalibrated: 'Sin calibrar', calibrating: 'Calibrando',
       neutral: 'DETENER', conflict: 'Conflicto · Detener', stop: 'Parada',
-      shake: 'Sacudida ascendente', suspended: intent?.tracking ? 'Reconociendo sacudida' : intent?.reason ?? 'Vuelve a neutral' };
+      shake: 'Sacudida descendente', suspended: intent?.tracking ? 'Reconociendo sacudida' : intent?.reason ?? 'Vuelve a neutral' };
     write(byId('gesture'), labels[intent?.kind] ?? COMMANDS[intent?.code]?.label ?? '—');
     for (const button of this.directions) {
       const code = Number(button.dataset.direction);

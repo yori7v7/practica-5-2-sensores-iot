@@ -143,3 +143,28 @@ El diagnóstico local muestra aceleración vertical, intervalo de muestras, cand
 | Playwright en Chrome 158.0.8127.107 con un proceso | 38 | 0 | 0 |
 
 Se ejecutaron las 81 pruebas anteriores y 4 regresiones nuevas con `npm.cmd test` y `npm.cmd run test:browser -- --workers=1`.
+
+## Quinta validación y sensibilidad del claxon
+
+El usuario informó que `6e91f97` seguía sin reconocer CLAXON en su Xiaomi POCO F3. En una segunda aplicación web observó una respuesta del acelerómetro aparentemente pequeña durante movimientos bruscos. Esa observación no incluye mediciones numéricas y no demuestra un problema en el sensor, el navegador o el detector. El resto de las funciones fue aprobado.
+
+El gesto principal vuelve a ser una sacudida descendente con el teléfono erguido. En la proyección ya existente, el impulso inicial es negativo en la vertical mundial y el frenado es positivo. Se conserva el descarte de aceleraciones separadas por más de 100 ms, la orientación asociada a una distancia temporal máxima de 120 ms y la referencia de gravedad obtenida en reposo. [W3C Device Orientation and Motion](https://www.w3.org/TR/orientation-event/#device-motion)
+
+| Perfil | Impulso / frenado (m/s²) | Postura / lateral máxima | Reposo previo y comprobación final |
+| --- | ---: | --- | --- |
+| Estándar, académico | 5 / 3 | 12° / 3.5 m/s² | 150 ms hasta 1.5 m/s². Dos muestras a umbral por fase. |
+| Alta | 2.5 / 1.5 | 20° / 5 m/s² | 150 ms hasta 1.5 m/s². Regreso a ≤ 1 m/s² tras corroborar el frenado. |
+| Muy alta | 1.5 / 0.8 | 10° / 2.5 m/s² | 250 ms hasta 0.55 m/s². Regreso a ≤ 0.55 m/s² tras corroborar el frenado. |
+
+Los perfiles adaptativos conservan al menos un pico al umbral en cada fase. La otra muestra puede llegar al 75 % si existe una separación de al menos 16 ms. Este criterio admite el borde de un pico muestreado irregularmente y descarta pulsos demasiado breves. El impulso se corrobora antes de cerrar sus primeros 100 ms. Las muestras de frenado y la comprobación final de reposo deben estar dentro de 100–300 ms. El reposo final requiere que ambas componentes, vertical y lateral, estén dentro del límite del perfil en una muestra posterior al frenado. Esto distingue la terminación de un gesto de varias secuencias periódicas probadas. Para Muy alta, el reposo de 0.55 m/s² queda por debajo de los 0.60 m/s² de la muestra de apoyo del frenado, con límites más estrictos de postura y lateralidad. Los valores adaptativos son ajustes iniciales basados en señales sintéticas.
+
+Cambiar de perfil borra el candidato y la referencia de reposo, conserva el bloqueo pendiente del detector y desarma. El controlador registra un único DETENER si había una orden activa. Se conserva el bloqueo de 800 ms y el pulso de CLAXON de 500 ms. El diagnóstico mantiene el último intento con sus extremos verticales, máximo lateral, rango de intervalos y motivo de confirmación o descarte hasta otro intento terminado o un reinicio de entrada. Los movimientos demasiado pequeños para abrir un intento se ven en la lectura en tiempo real. El mínimo de captura del diagnóstico es 0.75 m/s², o 0.55 en Muy alta. Es independiente del umbral de emisión.
+
+Las nuevas regresiones cubren señales débiles con aceleración lineal y con gravedad, ruido, movimiento periódico, inclinación, discrepancia lateral, gravedad inválida, muestras de apoyo, cambio de perfil durante una orden, descarte de candidato y diagnóstico persistente. Playwright verifica las ocho direcciones en Muy alta y la secuencia de una señal débil en Estándar y Muy alta. La aceptación y los falsos positivos durante el uso real siguen pendientes de comprobar en el POCO F3.
+
+| Suite final | Aprobadas | Fallidas | Omitidas |
+| --- | ---: | ---: | ---: |
+| Node 24.22.0 | 53 | 0 | 0 |
+| Playwright en Chrome 158.0.8127.107 con un proceso | 40 | 0 | 0 |
+
+Se pasaron las 85 pruebas anteriores y 8 regresiones nuevas con `npm.cmd test` y `npm.cmd run test:browser -- --workers=1`. Una ejecución intermedia perdió muestras de frenado al coincidir el perfil sintético con los ticks de 50 ms. Se ajustaron solo los tiempos del estímulo del simulador. La prueba de conflicto ahora verifica el DETENER registrado porque el gesto mostrado cambia en la lectura siguiente.

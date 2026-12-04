@@ -196,7 +196,7 @@ test('perfil sintético suspende el movimiento y exige neutral antes de admitir 
   await tilt(30);
   await expect(command(page)).toHaveText('AVANZAR · Local');
   await expect(detector(page)).toHaveAttribute('data-shake-state', 'ready');
-  await page.getByRole('button', { name: 'Simular claxon ↑' }).click();
+  await page.getByRole('button', { name: 'Simular claxon ↓' }).click();
   await expect(command(page)).toHaveText('CLAXON · Local');
   await expect(gesture(page)).toHaveText('Vuelve a neutral');
   await expect(detector(page)).toHaveAttribute('data-shake-state', 'ready');
@@ -215,13 +215,13 @@ test('perfil sintético suspende el movimiento y exige neutral antes de admitir 
   expect(await codes(page)).toEqual([1, 0, 128, 0, 2, 0]);
 });
 
-test('eventos sintéticos con gravedad y teléfono vertical confirman un claxon ascendente tras el frenado', async ({ page }) => {
+test('eventos sintéticos con gravedad y teléfono vertical confirman un claxon descendente tras el frenado', async ({ page }) => {
   await prepareDesktop(page, 'no-events');
   await page.getByRole('button', { name: 'Activar sensores' }).click();
   await page.evaluate(() => {
     window.emitPose = () => {
       const elapsed = window.shakeAt === undefined ? -1 : performance.now() - window.shakeAt;
-      const alongY = elapsed < 0 ? 0 : elapsed < 95 ? 7 : elapsed < 145 ? 0 : elapsed < 260 ? -7 : 0;
+      const alongY = elapsed < 0 ? 0 : elapsed < 95 ? -7 : elapsed < 145 ? 0 : elapsed < 260 ? 7 : 0;
       dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 47, beta: 90, gamma: 0 }));
       dispatchEvent(new DeviceMotionEvent('devicemotion', {
         accelerationIncludingGravity: { x: 0, y: 9.81 + alongY, z: 0 },

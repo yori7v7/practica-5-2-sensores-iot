@@ -8,6 +8,7 @@ const upRight = { alpha: 190, beta: 90, gamma: 0 };
 const rotated = { alpha: 12, beta: 0, gamma: 90 };
 const fixture = (options = {}) => {
   const engine = new ShakeEngine();
+  if (options.profile) engine.setProfile(options.profile);
   const events = [];
   const kind = options.kind ?? 'linear';
   const write = (at, z, attitude = options.attitude ?? flat, x = 0, timing = {}) => {
@@ -45,8 +46,8 @@ test('valida gravedad en reposo, estima el sesgo y conserva el signo en varias p
     const available = rest();
     assert.equal(available.state, 'ready');
     assert.ok(Math.abs(available.vertical) < 1e-8);
-    shake(200, 1);
-    assert.deepEqual(events, [{ direction: 'up', code: 128, at: 350 }]);
+    shake(200, -1);
+    assert.deepEqual(events, [{ direction: 'down', code: 128, at: 350 }]);
   }
 });
 
@@ -54,7 +55,7 @@ test('rechaza gravedad fuera de tolerancia, invertida, lateral o no estacionaria
   for (const gravity of [6, -9.81, 14]) {
     const f = fixture({ kind: 'with-gravity', gravity });
     assert.equal(f.rest().state, 'gravity');
-    f.shake(200, 1);
+    f.shake(200, -1);
     assert.deepEqual(f.events, []);
   }
   const f = fixture({ kind: 'with-gravity' });
@@ -67,9 +68,9 @@ test('rechaza gravedad fuera de tolerancia, invertida, lateral o no estacionaria
 test('solo confirma al corroborar el frenado, y la dirección describe el impulso inicial', () => {
   const { rest, shake, events } = fixture({ attitude: upRight });
   rest();
-  const readings = shake(200, 1);
+  const readings = shake(200, -1);
   assert.ok(readings.slice(0, -1).every(reading => reading.state === 'tracking' && !reading.event));
-  assert.deepEqual(events, [{ direction: 'up', code: 128, at: 350 }]);
+  assert.deepEqual(events, [{ direction: 'down', code: 128, at: 350 }]);
 });
 
 test('umbral de 5 y ventana de 100–300 ms incluyen los límites', () => {
@@ -77,22 +78,22 @@ test('umbral de 5 y ventana de 100–300 ms incluyen los límites', () => {
   rest();
   assert.equal(write(200, 4.99).state, 'resting');
   rest(250);
-  for (const [dt, z] of [[0, 5], [50, 5], [100, 0], [200, 0], [250, -3], [300, -3]]) write(450 + dt, z);
-  assert.deepEqual(events, [{ direction: 'up', code: 128, at: 750 }]);
+  for (const [dt, z] of [[0, -5], [50, -5], [100, 0], [200, 0], [250, 3], [300, 3]]) write(450 + dt, z);
+  assert.deepEqual(events, [{ direction: 'down', code: 128, at: 750 }]);
   const earliest = fixture();
   earliest.rest();
-  for (const [dt, z] of [[0, 5], [50, 5], [100, -3], [140, -3]]) earliest.write(200 + dt, z);
+  for (const [dt, z] of [[0, -5], [50, -5], [100, 3], [140, 3]]) earliest.write(200 + dt, z);
   assert.equal(earliest.events.length, 1);
 });
 
 test('bloqueo durante 800 ms y reposo posterior eliminan frenados y rebotes duplicados', () => {
   const { write, rest, shake, events } = fixture();
   rest();
-  shake(200, 1);
+  shake(200, -1);
   for (let t = 400; t <= 1100; t += 50) assert.equal(write(t, t % 100 ? -8 : 8).state, 'cooldown');
   assert.equal(write(350 + CONFIG.shakeCooldownMs, 7).state, 'resting');
   rest(1200);
-  shake(1400, 1);
+  shake(1400, -1);
   assert.deepEqual(events.map(event => event.code), [128, 128]);
 });
 
@@ -110,7 +111,7 @@ test('ignora caminar, inclinación corriente, giro, golpe breve e impulso sin fr
   for (const trace of traces) {
     const { write, rest, events } = fixture();
     rest();
-    trace.forEach(([z, attitude, lateral], i) => write(200 + i * 50, z, attitude, lateral));
+    trace.forEach(([z, attitude, lateral], i) => write(200 + i * 50, -z, attitude, lateral));
     assert.deepEqual(events, []);
   }
 });
@@ -121,23 +122,23 @@ test('interrumpe un candidato ante huecos, lecturas parciales y orientación atr
   ]) {
     const { rest, write, events } = fixture();
     rest();
-    write(200, 7);
-    write(250, 7);
+    write(200, -7);
+    write(250, -7);
     assert.equal(write(305, 0, flat, 0, timing).state, 'unavailable');
-    write(350, -7);
-    write(400, -7);
+    write(350, 7);
+    write(400, 7);
     assert.deepEqual(events, []);
   }
   const duplicate = fixture();
   duplicate.rest();
-  duplicate.write(200, 7);
-  assert.equal(duplicate.write(200, 7).state, 'unavailable');
+  duplicate.write(200, -7);
+  assert.equal(duplicate.write(200, -7).state, 'unavailable');
   const gap = fixture();
   gap.rest();
-  gap.write(200, 7);
-  gap.write(250, 7);
-  gap.write(380, -7);
-  gap.write(420, -7);
+  gap.write(200, -7);
+  gap.write(250, -7);
+  gap.write(380, 7);
+  gap.write(420, 7);
   assert.deepEqual(gap.events, []);
 });
 
@@ -148,21 +149,21 @@ test('perfil del simulador pasa por el mismo detector y termina al finalizar el 
     for (const elapsed of [0, 50, 100, 150, 200, 250]) {
       f.write(200 + elapsed, 0, upRight, 0, { acceleration: simulatedAcceleration(direction, elapsed, upRight) });
     }
-    assert.deepEqual(f.events.map(event => event.direction), direction === 'up' ? ['up'] : []);
+    assert.deepEqual(f.events.map(event => event.direction), direction === 'down' ? ['down'] : []);
     assert.equal(simulatedAcceleration(direction, 500, upRight), null);
   }
   assert.equal(simulatedAcceleration('unknown', 10, flat), null);
 });
 
-test('impulso descendente aislado o con frenado ascendente no produce ninguna acción', () => {
+test('impulso ascendente aislado o con frenado descendente no produce ninguna acción', () => {
   const isolated = fixture();
   isolated.rest();
-  for (let at = 200; at <= 550; at += 50) isolated.write(at, at < 300 ? -8 : 0);
+  for (let at = 200; at <= 550; at += 50) isolated.write(at, at < 300 ? 8 : 0);
   assert.deepEqual(isolated.events, []);
 
   const complete = fixture();
   complete.rest();
-  assert.equal(complete.shake(200, -1).at(-1).state, 'cooldown');
+  assert.equal(complete.shake(200, 1).at(-1).state, 'cooldown');
   for (let at = 400; at <= 800; at += 50) complete.write(at, at % 100 ? -8 : 8);
   assert.deepEqual(complete.events, []);
 });
@@ -171,27 +172,27 @@ test('acepta un frenado natural temprano solo si hay dos muestras dentro de la v
   const confirmed = fixture({ attitude: upRight });
   confirmed.rest();
   for (const [at, z] of [[200, 5.5], [233, 6.2], [279, -3.5], [307, -4], [341, -3.2]]) {
-    const result = confirmed.write(at, z);
+    const result = confirmed.write(at, -z);
     if (at < 341) assert.equal(result.event, undefined);
   }
-  assert.deepEqual(confirmed.events, [{ direction: 'up', code: 128, at: 341 }]);
+  assert.deepEqual(confirmed.events, [{ direction: 'down', code: 128, at: 341 }]);
 
   const earlyOnly = fixture({ attitude: upRight });
   earlyOnly.rest();
   for (const [at, z] of [[200, 6], [232, 6], [260, -4], [289, -4], [311, 0], [390, 0], [480, 0], [503, 0]]) {
-    earlyOnly.write(at, z);
+    earlyOnly.write(at, -z);
   }
   assert.deepEqual(earlyOnly.events, []);
   assert.match(earlyOnly.engine.lastRejection, /ventana/);
 });
 
-test('sacudida ascendente sintética funciona con cadencias de 16 a 75 ms sin repetir el pulso', () => {
+test('sacudida descendente sintética funciona con cadencias de 16 a 75 ms sin repetir el pulso', () => {
   for (const cadence of [16, 33, 50, 75]) {
     for (const kind of ['linear', 'with-gravity']) {
       const f = fixture({ kind, attitude: { alpha: 21, beta: 79, gamma: 4 } });
       for (let at = 0; at <= 1000; at += cadence) {
         const elapsed = at - 300;
-        const z = elapsed < 0 ? 0 : elapsed < 149 ? 6 : elapsed <= 299 ? -4 : 0;
+        const z = elapsed < 0 ? 0 : elapsed < 149 ? -6 : elapsed <= 299 ? 4 : 0;
         f.write(at, z);
       }
       assert.deepEqual(f.events.map(({ code }) => code), [128], `${kind}, ${cadence} ms`);
@@ -202,8 +203,8 @@ test('sacudida ascendente sintética funciona con cadencias de 16 a 75 ms sin re
 test('conserva el último rechazo por un pico aislado o por pérdida de cadencia', () => {
   const isolated = fixture();
   isolated.rest();
-  isolated.write(200, 7);
-  isolated.write(230, -4);
+  isolated.write(200, -7);
+  isolated.write(230, 4);
   isolated.write(260, 0);
   assert.match(isolated.engine.lastRejection, /segunda muestra/);
   assert.equal(isolated.engine.lastGapMs, 30);
@@ -211,10 +212,110 @@ test('conserva el último rechazo por un pico aislado o por pérdida de cadencia
 
   const gap = fixture();
   gap.rest();
-  gap.write(200, 7);
-  gap.write(245, 6);
-  gap.write(351, -4);
+  gap.write(200, -7);
+  gap.write(245, -6);
+  gap.write(351, 4);
   assert.match(gap.engine.lastRejection, /cadencia/);
   assert.equal(gap.engine.lastGapMs, 106);
   assert.deepEqual(gap.events, []);
+});
+
+test('los perfiles adaptativos aceptan impulsos débiles con evidencia temporal y un pico por fase', () => {
+  for (const [profile, expectedHigh, expectedVeryHigh] of [
+    ['standard', 0, 0], ['high', 1, 0], ['very-high', 1, 1],
+  ]) {
+    for (const [impulse, support, brake, tail, expected] of [[-2.65, -1.95, 1.6, 1.2, expectedHigh],
+      [-1.58, -1.2, 0.86, 0.64, expectedVeryHigh]]) {
+      for (const kind of ['linear', 'with-gravity']) {
+        const f = fixture({ profile, kind, attitude: upRight });
+        for (let at = 0; at <= 280; at += 40) f.write(at, 0);
+        for (const [at, z] of [[320, impulse], [355, support], [395, 0], [440, brake], [480, tail], [520, 0]]) f.write(at, z);
+        assert.deepEqual(f.events.map(event => event.code), expected ? [128] : [], `${profile}, ${kind}, ${impulse}`);
+      }
+    }
+  }
+});
+
+test('muy alta filtra ruido, pasos sintéticos, aceleración lateral y picos demasiado breves', () => {
+  const traces = [
+    Array.from({ length: 15 }, (_, i) => [i * 30, Math.sin(i * 2) * 0.52, 0.2]),
+    Array.from({ length: 15 }, (_, i) => [i * 40, -2.2 * Math.cos(i * 0.5), 2.8]),
+    Array.from({ length: 15 }, (_, i) => [i * 40, -2.2 * Math.cos(i * 0.5), 0.3]),
+    [[0, -1.8], [5, -1.7], [14, -1.4], [30, 0], [120, 1.2], [150, 0.9]],
+    [[0, -1.8], [30, -1.4], [80, 0], [120, 0.74], [155, 0.68], [180, 0]],
+    [[0, -1.8], [30, -1.4], [80, 0], [120, 0.92], [126, 0.7], [140, 0]],
+  ];
+  for (const trace of traces) {
+    const f = fixture({ profile: 'very-high' });
+    for (let at = 0; at <= 280; at += 40) f.write(at, 0);
+    trace.forEach(([dt, z, lateral]) => f.write(320 + dt, z, flat, lateral));
+    assert.deepEqual(f.events, []);
+  }
+  const uncalibrated = fixture({ profile: 'very-high', kind: 'with-gravity', gravity: -9.81 });
+  for (let at = 0; at <= 280; at += 40) assert.equal(uncalibrated.write(at, 0).state, 'gravity');
+  uncalibrated.shake(320, -1);
+  assert.deepEqual(uncalibrated.events, []);
+});
+
+test('con todos los perfiles el reposo, la inclinación normal y la marcha sintética no activan claxon', () => {
+  for (const profile of ['standard', 'high', 'very-high']) {
+    const f = fixture({ profile, kind: 'with-gravity' });
+    for (let at = 0; at <= 280; at += 40) f.write(at, 0, flat, 0.12);
+    for (let i = 0; i < 16; i++) {
+      const angle = i * Math.PI / 4;
+      f.write(320 + i * 40, 0, { ...flat, beta: 20 * Math.sin(angle), gamma: 20 * Math.cos(angle) });
+    }
+    for (let at = 960; at <= 1240; at += 40) f.write(at, 0);
+    for (let i = 0; i < 17; i++) f.write(1280 + i * 40, -2.8 * Math.cos(i * 0.5), flat, 0.3);
+    assert.deepEqual(f.events, [], profile);
+  }
+});
+
+test('alta tolera una desviación moderada y muy alta conserva límites más estrictos', () => {
+  for (const [profile, expected] of [['standard', []], ['high', [128]], ['very-high', []]]) {
+    const f = fixture({ profile });
+    for (let at = 0; at <= 280; at += 40) f.write(at, 0);
+    f.write(320, -6);
+    f.write(360, -5, { ...flat, beta: 17 }, 4);
+    f.write(400, 0);
+    f.write(440, 3.5);
+    f.write(480, 3.5);
+    f.write(520, 0);
+    assert.deepEqual(f.events.map(({ code }) => code), expected);
+  }
+});
+
+test('al cambiar perfil se descarta el candidato y se conserva la protección de un pulso previo', () => {
+  const f = fixture();
+  f.rest();
+  f.write(200, -6);
+  f.write(240, -6);
+  assert.equal(f.engine.setProfile('high').state, 'unavailable');
+  assert.equal(f.engine.candidate, null);
+  assert.match(f.engine.diagnostics.attempt.reason, /sensibilidad/);
+  f.write(320, 3);
+  f.write(360, 3);
+  assert.deepEqual(f.events, []);
+  f.rest(400);
+  f.shake(600, -1);
+  f.write(790, 0);
+  assert.deepEqual(f.events.map(event => event.code), [128]);
+  f.engine.setProfile('very-high');
+  assert.equal(f.write(800, -7).state, 'cooldown');
+  assert.equal(f.engine.setProfile('constructor'), null);
+});
+
+test('el diagnóstico conserva extremos y cadencia del intento bajo el umbral tras volver al reposo', () => {
+  const f = fixture();
+  f.rest();
+  for (const [at, z, x] of [[200, -2.1, 0.4], [230, -2.8, 1.1], [275, 0, 0], [350, 1.6, 0.3],
+    [390, 1.3, 0.4], [435, 0, 0], [480, 0, 0], [530, 0, 0], [585, 0, 0], [630, 0, 0]]) f.write(at, z, flat, x);
+  const { attempt } = f.engine.diagnostics;
+  assert.equal(attempt.verticalMin, -2.8);
+  assert.equal(attempt.verticalMax, 1.6);
+  assert.ok(Math.abs(attempt.lateralMax - 1.1) < 1e-8);
+  assert.equal(attempt.gapMin, 30);
+  assert.equal(attempt.gapMax, 75);
+  assert.match(attempt.reason, /umbral/);
+  assert.deepEqual(f.events, []);
 });

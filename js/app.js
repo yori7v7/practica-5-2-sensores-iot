@@ -108,8 +108,7 @@ function evaluate(now = clock()) {
     }
   }
   view.intent(intent, controls.active);
-  view.diagnostics(orientation, shakeResult, intent, controls.pending?.code,
-    shakeEngine.lastGapMs, shakeEngine.lastRejection);
+  view.diagnostics(orientation, shakeResult, intent, controls.pending?.code, shakeEngine.diagnostics);
 }
 
 function disarm(reason, options) {
@@ -401,6 +400,15 @@ byId('simulator').addEventListener('toggle', event => {
 byId('sim-neutral').addEventListener('click', () => {
   const values = simulatorControls(orientationEngine.neutral, true);
   for (const [axis, input] of Object.entries(simInputs)) input.value = values[axis] ?? 0;
+});
+byId('shake-sensitivity').addEventListener('change', event => {
+  const result = shakeEngine.setProfile(event.target.value);
+  if (!result) return;
+  shakeResult = result;
+  disarm('Cambió la sensibilidad del claxon.');
+  view.shake(shakeResult, simulation);
+  view.hint('Sensibilidad actualizada. Vuelve a neutral y mantén la habilitación de nuevo.');
+  evaluate();
 });
 for (const button of document.querySelectorAll('[data-shake]')) {
   button.addEventListener('click', () => {

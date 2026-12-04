@@ -162,8 +162,8 @@
               </div>
               <div class="sim-actions">
                 <button type="button" class="btn btn-panel" id="sim-neutral">Centrar valores</button>
-                <button type="button" class="btn btn-panel" data-shake="up">Simular claxon ↑</button>
-                <button type="button" class="btn btn-panel" data-shake="down">Probar sacudida ↓ sin acción</button>
+                <button type="button" class="btn btn-panel" data-shake="down">Simular claxon ↓</button>
+                <button type="button" class="btn btn-panel" data-shake="up">Probar sacudida ↑ sin acción</button>
               </div>
             </fieldset>
           </div>
@@ -193,12 +193,21 @@
         <li>Sostén el teléfono en una postura cómoda y pulsa Calibrar. Mantenlo quieto hasta fijar el neutral.</li>
         <li>Mantén habilitación. Aleja de ti el borde superior para avanzar o acércalo para retroceder. Inclínalo hacia un lado para girar. Combina ambas inclinaciones para una diagonal.</li>
         <li>Desde neutral, mantén la pantalla frente a ti y gira el teléfono como un volante hasta casi 90°. Antihorario activa luces y horario cambia velocidad. Regresa a neutral antes de otro gesto.</li>
-        <li>Para el claxon, espera «Detector listo». Con el teléfono erguido, impúlsalo brevemente de abajo hacia arriba y deja que frene al terminar el ascenso. Volver a neutral detiene. Demo original solo se activa con su botón local.</li>
-        <li>Vuelve a neutral entre funciones. También puedes soltar la habilitación o pulsar DETENER.</li>
+        <li>Para el claxon, espera «Detector listo». Con el teléfono erguido, impúlsalo brevemente de arriba hacia abajo y deja que frene al terminar el descenso. Si la señal es débil, cambia la sensibilidad y vuelve a habilitar desde neutral.</li>
+        <li>Vuelve a neutral entre funciones. También puedes soltar la habilitación o pulsar DETENER. Demo original solo se activa con su botón local.</li>
       </ol>
+      <p class="mt-2 mb-0">
+        <label for="shake-sensitivity">Sensibilidad del claxon</label>
+        <select id="shake-sensitivity" class="bg-dark text-light border-secondary rounded px-2 py-2">
+          <option value="standard">Estándar</option>
+          <option value="high">Alta</option>
+          <option value="very-high">Muy alta</option>
+        </select>
+      </p>
       <details id="gesture-debug" class="help">
         <summary>Diagnóstico de gestos</summary>
         <p id="gesture-debug-values">Activa los sensores o el simulador. Las lecturas son locales.</p>
+        <p id="shake-last-attempt">El último intento se mostrará aquí al terminar.</p>
       </details>
     </details>
   </main>

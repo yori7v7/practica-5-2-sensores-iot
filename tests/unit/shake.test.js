@@ -15,7 +15,8 @@ const fixture = (options = {}) => {
     const up = worldUp(attitude);
     const magnitude = z + (kind === 'with-gravity' ? options.gravity ?? 9.81 : 0);
     const acceleration = timing.acceleration ?? { x: up.x * magnitude + x, y: up.y * magnitude, z: up.z * magnitude };
-    const result = engine.update({ at, kind, acceleration }, { ...attitude, at: timing.orientationAt ?? at }, timing.now ?? at);
+    const result = engine.update({ at, kind, acceleration }, { ...attitude, at: timing.orientationAt ?? at },
+      timing.now ?? at, timing.context);
     if (result.event) events.push(result.event);
     return result;
   };
@@ -318,4 +319,84 @@ test('el diagnóstico conserva extremos y cadencia del intento bajo el umbral tr
   assert.equal(attempt.gapMax, 75);
   assert.match(attempt.reason, /umbral/);
   assert.deepEqual(f.events, []);
+});
+
+test('Asistido reconoce ambos signos con cadencia de 13–23 ms, picos dispares y aceleración diagonal', () => {
+  for (const sign of [1, -1]) {
+    for (const kind of ['linear', 'with-gravity']) {
+      const f = fixture({ profile: 'assisted', kind, attitude: upRight });
+      f.rest();
+      const context = { gate: 'prepared', enabled: true, source: 'synthetic-test' };
+      const tilt = { ...upRight, beta: 73 };
+      for (const [at, z, x] of [[200, 20, 3.8], [213, 2.3, 6.39], [230, 0, 5], [253, 0, 0],
+        [269, 0, 0], [292, -1, 0], [306, -4.27, 5.5], [321, -1.2, 3], [338, -4, 0], [354, 0, 0]]) {
+        f.write(at, sign * z, at === 200 ? upRight : tilt, x, { context });
+      }
+      assert.deepEqual(f.events, [{ direction: sign === 1 ? 'up' : 'down', code: 128, at: 321, assisted: true }]);
+      assert.match(f.engine.lastTrace.result, /asistida confirmada/);
+      assert.equal(f.engine.lastTrace.source, 'synthetic-test');
+      assert.equal(f.engine.lastTrace.samples[1].gapMs, 13);
+      assert.equal(f.engine.lastTrace.samples.at(-1).tMs, 121);
+      assert.equal(f.engine.lastTrace.samples.at(-1).candidate, sign === 1 ? 'up' : 'down');
+    }
+  }
+});
+
+test('Asistido rechaza un rumbo sin impulso, picos aislados, ruido y frenado temprano sin apoyo en ventana', () => {
+  const traces = [
+    [[200, 25], [215, 0], [234, 0], [252, 0], [270, 0], [289, 0], [309, -4], [327, -4]],
+    [[200, 7], [213, 3], [232, 0], [250, -4], [267, -5], [287, -4], [309, 0], [327, 0]],
+    Array.from({ length: 15 }, (_, i) => [200 + i * 18, 0.6 * Math.sin(i), 0.8]),
+  ];
+  for (const trace of traces) {
+    const f = fixture({ profile: 'assisted', attitude: upRight });
+    f.rest();
+    const context = { gate: 'prepared', enabled: true };
+    trace.forEach(([at, z, x]) => f.write(at, z, { ...upRight, alpha: 334 }, x, { context }));
+    assert.deepEqual(f.events, []);
+  }
+  const unprepared = fixture({ profile: 'assisted', attitude: upRight });
+  unprepared.rest();
+  unprepared.shake(200, -1);
+  assert.deepEqual(unprepared.events, []);
+  assert.equal(unprepared.engine.candidate, null);
+});
+
+test('el perfil sintético asistido tolera variaciones del temporizador de escritorio', () => {
+  for (const ticks of [[0, 49, 99, 149, 199, 249], [0, 57, 110, 168, 238, 280]]) {
+    const f = fixture({ profile: 'assisted', attitude: upRight });
+    f.rest();
+    const context = { gate: 'prepared', enabled: true };
+    for (const offset of ticks) {
+      f.write(200 + offset, 0, upRight, 0, { context, acceleration: simulatedAcceleration('up', offset, upRight, true) });
+    }
+    assert.deepEqual(f.events.map(({ code }) => code), [128]);
+  }
+});
+
+test('la traza conserva proyección, sincronización y motivo y limita muestras en intentos asistidos', () => {
+  const f = fixture({ profile: 'assisted', attitude: upRight });
+  const context = { gate: 'preparing', enabled: false, source: 'synthetic-test' };
+  for (let i = 0; i < 600; i++) f.write(i * 4, 0, upRight, 0, { context });
+  f.engine.interrupt('Prueba de límite.');
+  assert.equal(f.engine.lastTrace.samples.length, 512);
+  assert.equal(f.engine.lastTrace.omitted, 88);
+  assert.equal(f.engine.lastTrace.samples[0].tMs, 0);
+  assert.equal(f.engine.lastTrace.result, 'Prueba de límite.');
+  assert.equal(f.engine.lastTrace.samples[100].vertical, 0);
+  f.engine.reset();
+  assert.equal(f.engine.lastTrace.samples.length, 512);
+
+  const paired = fixture({ profile: 'assisted', attitude: upRight });
+  paired.rest();
+  const ready = { gate: 'prepared', enabled: true };
+  paired.write(200, -6, upRight, 0, { context: ready, now: 210, orientationAt: 196 });
+  paired.write(215, -5, upRight, 0, { context: ready, now: 225, orientationAt: 220 });
+  const [good, rejected] = paired.engine.lastTrace.samples;
+  assert.equal(good.orientationAgeMs, 4);
+  assert.equal(good.deliveryMs, 10);
+  assert.deepEqual(good.acceleration, { x: 0, y: -6, z: -6 * Math.cos(Math.PI / 2) });
+  assert.equal(rejected.orientationAgeMs, -5);
+  assert.match(rejected.reason, /preceda/);
+  assert.deepEqual(paired.events, []);
 });

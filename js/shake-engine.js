@@ -5,6 +5,20 @@ const rad = degrees => degrees * Math.PI / 180;
 const axes = ['x', 'y', 'z'];
 const dot = (a, b) => a.x * b.x + a.y * b.y + a.z * b.z;
 const norm = a => Math.hypot(a.x, a.y, a.z);
+const traceSamples = 512;
+const traceMs = 3500;
+
+function evidence(previous, at, magnitude, threshold, profile) {
+  const floor = threshold * profile.support;
+  if (magnitude < floor) return null;
+  const excess = magnitude - floor;
+  const gap = at - previous?.at;
+  const adjacent = gap > 0 && gap <= profile.evidenceGapMs;
+  return { at, excess, peak: adjacent ? Math.max(previous.peak, magnitude) : magnitude,
+    area: adjacent ? previous.area + (previous.excess + excess) * gap / 2000 : 0 };
+}
+
+const enough = (lobe, threshold, area) => lobe?.peak >= threshold && lobe.area >= area;
 
 // Fila Z de Rz(alpha) Rx(beta) Ry(gamma), expresada en el marco del teléfono.
 export function worldUp(orientation) {
@@ -18,15 +32,14 @@ export class ShakeEngine {
   constructor(config = CONFIG) {
     this.config = config;
     this.profile = SHAKE_PROFILES.standard;
+    this.lastAttempt = null;
     this.reset();
   }
 
   reset() {
     this.lastAt = -Infinity;
     this.cooldownUntil = -Infinity;
-    this.observation = null;
-    this.lastAttempt = null;
-    this.invalidate();
+    this.invalidate('Se reinició la entrada sensorial.');
   }
 
   setProfile(key) {
@@ -40,6 +53,13 @@ export class ShakeEngine {
   get diagnostics() {
     return { profile: this.profile.label, gapMs: this.lastGapMs, lateral: this.lastLateral,
       rejection: this.lastRejection, attempt: this.lastAttempt };
+  }
+
+  get lastTrace() {
+    const attempt = this.lastAttempt;
+    if (!attempt) return null;
+    const { profile, source, reason, omitted, samples } = attempt;
+    return { profile, source, result: reason, omitted, samples };
   }
 
   invalidate(reason = 'Aceleración no disponible.') {
@@ -64,20 +84,26 @@ export class ShakeEngine {
     this.observation = null;
   }
 
-  observe(at, vertical, lateral, ready) {
-    if (this.observation && !this.candidate && at - this.observation.at > this.config.shakeMaxMs) {
+  beginAttempt(at, source, reason) {
+    this.observation = { at, profile: this.profile.label, source, verticalMin: null, verticalMax: null,
+      lateralMax: null, gapMin: Infinity, gapMax: 0, reason, samples: [], omitted: 0 };
+  }
+
+  observe(at, vertical, lateral, ready, source) {
+    if (!this.profile.assisted && this.observation && !this.candidate && at - this.observation.at > this.config.shakeMaxMs) {
       this.finishAttempt(this.observation.reason);
     }
-    if (!this.observation && this.rest?.ready && Math.max(Math.abs(vertical), lateral) >= Math.min(0.75, this.profile.quiet)) {
-      this.observation = { at, profile: this.profile.label, verticalMin: vertical, verticalMax: vertical,
-        lateralMax: lateral, gapMin: Infinity, gapMax: 0, reason: !ready ? 'La postura cambió desde el reposo.'
-          : lateral > this.profile.maxLateral ? 'Aceleración lateral excesiva.' : 'No alcanzó el umbral de impulso.' };
+    if (!this.profile.assisted && !this.observation && this.rest?.ready &&
+      Math.max(Math.abs(vertical), lateral) >= Math.min(0.75, this.profile.quiet)) {
+      const reason = !ready ? 'La postura cambió desde el reposo.'
+        : lateral > this.profile.maxLateral ? 'Aceleración lateral excesiva.' : 'No alcanzó el umbral de impulso.';
+      this.beginAttempt(at, source, reason);
     }
     const observation = this.observation;
     if (!observation) return;
-    observation.verticalMin = Math.min(observation.verticalMin, vertical);
-    observation.verticalMax = Math.max(observation.verticalMax, vertical);
-    observation.lateralMax = Math.max(observation.lateralMax, lateral);
+    observation.verticalMin = Math.min(observation.verticalMin ?? vertical, vertical);
+    observation.verticalMax = Math.max(observation.verticalMax ?? vertical, vertical);
+    observation.lateralMax = Math.max(observation.lateralMax ?? lateral, lateral);
     if (this.lastGapMs !== null) {
       observation.gapMin = Math.min(observation.gapMin, this.lastGapMs);
       observation.gapMax = Math.max(observation.gapMax, this.lastGapMs);
@@ -89,7 +115,7 @@ export class ShakeEngine {
       return this.invalidate(`Más de ${this.config.shakeMaxGapMs} ms sin una muestra de aceleración.`);
     }
     if (!this.candidate) {
-      if (this.observation && now - this.observation.at > this.config.shakeMaxMs) {
+      if (!this.profile.assisted && this.observation && now - this.observation.at > this.config.shakeMaxMs) {
         this.finishAttempt(this.observation.reason);
       }
       return null;
@@ -116,7 +142,36 @@ export class ShakeEngine {
     return this.rest.ready;
   }
 
-  update(sample, orientation, now) {
+  update(sample, orientation, now, context = {}) {
+    const previousAttempt = this.lastAttempt;
+    const previousCandidate = this.candidate;
+    const at = sample?.at;
+    if (this.profile.assisted && ['preparing', 'prepared'].includes(context.gate) &&
+      !this.observation && Number.isFinite(at)) {
+      this.beginAttempt(at, context.source, 'No se confirmó la sacudida preparada.');
+    }
+    const result = this.detect(sample, orientation, now, context);
+    const completed = this.lastAttempt !== previousAttempt ? this.lastAttempt : null;
+    const attempt = this.observation ?? completed;
+    if (!attempt) return result;
+    const t = (Number.isFinite(at) ? at : now) - attempt.at;
+    const candidate = this.candidate ?? previousCandidate;
+    const direction = result.event?.direction ?? result.direction ?? (candidate ? (candidate.sign < 0 ? 'down' : 'up') : null);
+    if (t > traceMs || attempt.samples.length >= traceSamples) {
+      attempt.omitted++;
+      return result;
+    }
+    attempt.samples.push({ tMs: t, acceleration: sample?.acceleration ?? null, kind: sample?.kind ?? null,
+      vertical: result.vertical, lateral: this.lastLateral, gapMs: this.lastGapMs,
+      orientationAgeMs: Number.isFinite(orientation?.at) && Number.isFinite(at) ? at - orientation.at : null,
+      deliveryMs: Number.isFinite(at) ? now - at : null, relative: orientation?.relative ?? null,
+      preparation: context.gate ?? null, candidate: direction,
+      phase: result.state === 'tracking' ? (candidate?.braking ? 'braking' : 'impulse') : result.state,
+      reason: result.reason ?? completed?.reason ?? null });
+    return result;
+  }
+
+  detect(sample, orientation, now, context) {
     const c = this.config;
     const p = this.profile;
     const { at, acceleration, kind } = sample ?? {};
@@ -148,22 +203,56 @@ export class ShakeEngine {
     if (at < this.cooldownUntil) return { state: 'cooldown', vertical };
 
     const ready = this.rest?.ready && dot(up, this.rest.up) >= Math.cos(rad(p.maxTilt));
-    this.observe(at, vertical, lateral, ready);
+    this.observe(at, vertical, lateral, ready, context.source);
     let reason;
     if (this.candidate) {
-      const result = this.track(up, vertical, lateral, at);
+      const result = p.assisted ? this.trackAssisted(up, vertical, lateral, at) : this.track(up, vertical, lateral, at);
       if (result.state) return result;
       reason = result.reason;
       this.lastRejection = reason;
-    } else if (ready && Math.abs(vertical) >= p.impulse && lateral <= p.maxLateral) {
+    } else if ((!p.assisted || context.enabled) && ready && Math.abs(vertical) >= p.impulse && lateral <= p.maxLateral) {
       this.candidate = { at, up, sign: Math.sign(vertical), impulseConfirmed: false,
         brakeAt: null, brakePeak: false, braking: false, brakeConfirmed: false };
+      if (p.assisted) this.candidate.impulseEvidence = evidence(null, at, Math.abs(vertical), p.impulse, p);
       this.rest = null;
       this.lastRejection = null;
       return { state: 'tracking', vertical, direction: vertical < 0 ? 'down' : 'up' };
     }
     const quiet = Math.abs(vertical) <= p.quiet && lateral <= p.quiet;
     return { state: this.stationary(up, at, projected, quiet) ? 'ready' : 'resting', vertical, reason };
+  }
+
+  trackAssisted(up, vertical, lateral, at) {
+    const p = this.profile;
+    const c = this.config;
+    const candidate = this.candidate;
+    const elapsed = at - candidate.at;
+    const signed = candidate.sign * vertical;
+    const braking = -signed >= p.brake * p.support;
+    const aligned = dot(up, candidate.up) >= Math.cos(rad(p.maxTilt));
+    let reason;
+    if (elapsed > c.shakeMaxMs) reason = 'Se agotó la ventana para el frenado.';
+    else if (!aligned) reason = 'La postura cambió más de lo permitido durante la sacudida.';
+    else if (lateral > p.maxLateral) reason = 'Aceleración lateral excesiva durante la sacudida.';
+    else if (braking && !candidate.impulseConfirmed) reason = 'Impulso inicial sin apoyo temporal suficiente.';
+    else if (candidate.braking && signed >= p.impulse) reason = 'El impulso reapareció durante el frenado.';
+    if (reason) {
+      this.interrupt(reason);
+      return { reason };
+    }
+    if (!candidate.impulseConfirmed && elapsed <= c.shakeMinMs) {
+      const lobe = evidence(candidate.impulseEvidence, at, signed, p.impulse, p);
+      candidate.impulseEvidence = lobe;
+      candidate.impulseConfirmed = enough(lobe, p.impulse, p.impulseArea);
+    }
+    if (braking) candidate.braking = true;
+    const direction = candidate.sign > 0 ? 'up' : 'down';
+    if (elapsed >= c.shakeMinMs) {
+      const lobe = evidence(candidate.brakeEvidence, at, -signed, p.brake, p);
+      candidate.brakeEvidence = lobe;
+      if (enough(lobe, p.brake, p.brakeArea)) return this.confirm(direction, at, vertical);
+    }
+    return { state: 'tracking', vertical, direction };
   }
 
   track(up, vertical, lateral, at) {
@@ -201,21 +290,29 @@ export class ShakeEngine {
     if (!candidate.brakeConfirmed || !settled) {
       return { state: 'tracking', vertical, direction };
     }
+    return this.confirm(direction, at, vertical);
+  }
+
+  confirm(direction, at, vertical) {
     // Ambos sentidos entran en pausa para consumir su frenado y posibles rebotes.
-    this.cooldownUntil = at + c.shakeCooldownMs;
-    const code = SHAKE_COMMANDS[direction];
-    this.interrupt(code === undefined ? 'Ascenso confirmado. Sin acción.' : 'Descenso confirmado. CLAXON.');
+    const assisted = this.profile.assisted === true;
+    this.cooldownUntil = at + this.config.shakeCooldownMs;
+    const code = assisted ? SHAKE_COMMANDS.down : SHAKE_COMMANDS[direction];
+    this.interrupt(assisted ? 'Sacudida asistida confirmada. CLAXON.'
+      : code === undefined ? 'Ascenso confirmado. Sin acción.' : 'Descenso confirmado. CLAXON.');
     return code === undefined ? { state: 'cooldown', vertical }
-      : { state: 'cooldown', vertical, event: { direction, code, at } };
+      : { state: 'cooldown', vertical, event: assisted ? { direction, code, at, assisted } : { direction, code, at } };
   }
 }
 
 // Los botones del simulador producen dos fases sintéticas. Las interpreta el mismo detector.
-export function simulatedAcceleration(direction, elapsed, orientation) {
+export function simulatedAcceleration(direction, elapsed, orientation, assisted = false) {
   if (!['up', 'down'].includes(direction) || elapsed < 0 || elapsed >= 300) return null;
   const up = worldUp(orientation);
   if (!up) return null;
   const first = direction === 'up' ? 7 : -7;
-  const vertical = elapsed < 115 ? first : elapsed < 130 || elapsed >= 235 ? 0 : -first;
+  const brakeStart = assisted ? 115 : 130;
+  const brakeEnd = assisted ? 290 : 235;
+  const vertical = elapsed < 115 ? first : elapsed < brakeStart || elapsed >= brakeEnd ? 0 : -first;
   return Object.fromEntries(axes.map(axis => [axis, up[axis] * vertical]));
 }

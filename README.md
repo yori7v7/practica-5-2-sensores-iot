@@ -8,9 +8,9 @@ La aplicación interpreta la orientación del teléfono y registra intenciones d
 
 ## Publicación de prueba sensorial
 
-[Abrir IoT Sensor Control por HTTPS](https://yori7v7.github.io/practica-5-2-sensores-iot/). GitHub Pages publica la raíz de `main`. El usuario aprobó el resto del control en un Xiaomi POCO F3 y reportó que el claxon por sacudida aún fallaba. La aplicación conserva la política `connect-src 'none'`. [Revisión de respaldo `6e91f97`](https://github.com/yori7v7/practica-5-2-sensores-iot/commit/6e91f97fe044ef05a2870f2dee25c1cb2be007ae)
+[Abrir IoT Sensor Control por HTTPS](https://yori7v7.github.io/practica-5-2-sensores-iot/). GitHub Pages publica la raíz de `main`. El usuario aprobó el resto del control en un Xiaomi POCO F3 y reportó que el claxon por sacudida seguía siendo irregular en los tres perfiles. La aplicación conserva la política `connect-src 'none'`. [Revisión de respaldo `5e8eeaf`](https://github.com/yori7v7/practica-5-2-sensores-iot/commit/5e8eeaf6c85d08c5481e630b80a8480ec93c811a)
 
-La publicación permite solicitar permisos desde **Activar sensores**. Los tres perfiles del claxon descendente quedan pendientes de comprobación física. El simulador registra comandos solo en el navegador y la integración REST/WSS se reserva para una fase posterior.
+La publicación permite solicitar permisos desde **Activar sensores**. El claxon asistido queda pendiente de comprobación física. El simulador registra comandos solo en el navegador y la integración REST/WSS se reserva para una fase posterior.
 
 ## Iniciar en Windows
 
@@ -51,7 +51,7 @@ El arranque de sensores puede cancelarse. La aplicación espera hasta 12 s por e
 | 16 | LUCES | Giro tipo volante antihorario o botón |
 | 32 | VELOCIDAD | Giro tipo volante horario o botón |
 | 64 | DEMO_ORIGINAL | Exclusivamente el botón local |
-| 128 | CLAXON | Sacudida descendente con frenado o botón |
+| 128 | CLAXON | Sacudida descendente, sacudida asistida de ambos sentidos o botón |
 
 La cruceta también permite sostener cualquiera de las ocho direcciones. Una diagonal se registra una sola vez con su código. Si coinciden dos familias de entrada, DETENER desarma el control. Luces, velocidad y claxon son transiciones discretas con neutral entre acciones.
 
@@ -66,6 +66,17 @@ El selector está en **Cómo usar el control**. Estándar es el perfil académic
 | Muy alta | 1.5 / 0.8 | 10° | 2.5 | 250 ms, hasta 0.55 m/s² | Una muestra de hasta 0.55 m/s² |
 
 Estándar exige dos muestras al umbral en cada fase. Alta y Muy alta exigen un pico al umbral y otra muestra que alcance el 75 %, con al menos 16 ms entre las muestras de corroboración. El frenado se confirma dentro de 100–300 ms. Los perfiles adaptativos exigen una muestra posterior de reposo dentro de esa misma ventana para distinguir el final de la sacudida de una oscilación continua. Se conservan el bloqueo de 800 ms y el pulso de 500 ms.
+
+### Claxon asistido
+
+1. En **Cómo usar el control → Sensibilidad del claxon**, selecciona **Asistido**. Desde neutral, mantén la habilitación con el teléfono erguido.
+2. Desvía el rumbo **20–35° a la derecha**, como una brújula, y mantén esa postura **250 ms**. Durante la preparación se detiene el desplazamiento activo y se suspenden las demás órdenes.
+3. Espera **Claxon preparado**. Tienes **2 s** para iniciar una sacudida breve en cualquiera de los dos sentidos, seguida de frenado. El detector admite aceleración lateral de hasta **8 m/s²** y cambios de postura de hasta **28°** durante el gesto.
+4. Vuelve a neutral, también en rumbo. El claxon dura **500 ms** y el control exige **250 ms** de neutral estable antes de admitir otras órdenes. El botón táctil de CLAXON sigue disponible durante el control normal.
+
+Asistido usa **2.5 m/s²** de impulso y **1.5 m/s²** de frenado. Requiere un pico y evidencia temporal acumulada en cada fase, con confirmación del frenado entre **100–300 ms**. El control espera el retorno a neutral después del pulso. Los perfiles Estándar, Alta y Muy alta conservan sus criterios.
+
+Si el gesto falla, abre **Cómo usar el control → Diagnóstico de gestos → Copiar última traza**. El JSON mantiene el último intento en memoria hasta que otro lo sustituye o se recarga la página. Incluye tiempos relativos, aceleración X/Y/Z, proyección vertical, lateral, orientación emparejada, fases y resultado. Si el navegador impide usar el portapapeles, la aplicación selecciona el texto para copiarlo manualmente.
 
 ## Arquitectura
 
@@ -86,8 +97,8 @@ npm.cmd run test:browser
 
 Playwright puede usar Chrome en su ubicación habitual de Windows. Si no hay un navegador disponible, instala el Chromium de Playwright con `npx.cmd playwright install chromium`. El servidor de prueba arranca automáticamente si el puerto está libre.
 
-Esta revisión aprobó 53 pruebas de Node y 40 de Playwright en Chrome. Las validaciones humanas comunicadas y las regresiones sintéticas se conservan en [Pruebas locales](docs/pruebas-locales-5.2.md).
+Esta revisión aprobó 59 pruebas de Node y 42 de Playwright en Chrome. Las validaciones humanas comunicadas y las regresiones sintéticas se conservan en [Pruebas locales](docs/pruebas-locales-5.2.md).
 
 ## Alcance siguiente
 
-Queda pendiente comprobar qué perfil admite confiablemente el claxon descendente, cómo se comporta durante el uso habitual y cómo se recupera el desplazamiento en el POCO F3. La autorización REST y la correlación WSS se reservan para un ensayo posterior. La ficha académica y los contratos de auditoría siguen en [Fase 1](auditoria-contratos-5.2.md) y [Guía de Swagger y Postman](docs/preflight-manual-5.2.md).
+Queda pendiente confirmar el claxon asistido, la recuperación tras volver a neutral y el comportamiento ante gestos habituales en el POCO F3. La autorización REST y la correlación WSS se reservan para un ensayo posterior. La ficha académica y los contratos de auditoría siguen en [Fase 1](auditoria-contratos-5.2.md) y [Guía de Swagger y Postman](docs/preflight-manual-5.2.md).

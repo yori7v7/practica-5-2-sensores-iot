@@ -106,7 +106,9 @@ export class CommandController {
     this.active = command.code;
     this.discreteLatched = command.kind === 'discrete';
     this.setState('LOCAL');
-    this.emit(command.code, now, intent.kind === 'shake' ? 'Sacudida descendente reconocida.' : 'Transición local.');
+    const reason = intent.kind === 'shake'
+      ? (intent.assisted ? 'Sacudida asistida reconocida.' : 'Sacudida descendente reconocida.') : 'Transición local.';
+    this.emit(command.code, now, reason);
   }
 }
 

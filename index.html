@@ -202,12 +202,17 @@
           <option value="standard">Estándar</option>
           <option value="high">Alta</option>
           <option value="very-high">Muy alta</option>
+          <option value="assisted">Asistido</option>
         </select>
       </p>
+      <p class="mt-2 mb-0">En Asistido, mantén la habilitación desde neutral. Con el teléfono erguido, gira el rumbo 20–35° a la derecha, como una brújula. Espera «Claxon preparado», sacude una vez y vuelve a neutral.</p>
       <details id="gesture-debug" class="help">
         <summary>Diagnóstico de gestos</summary>
         <p id="gesture-debug-values">Activa los sensores o el simulador. Las lecturas son locales.</p>
         <p id="shake-last-attempt">El último intento se mostrará aquí al terminar.</p>
+        <button type="button" id="copy-shake-trace" class="btn btn-panel">Copiar última traza</button>
+        <p id="shake-copy-status" class="mt-2 mb-0" role="status"></p>
+        <textarea id="shake-trace-text" class="w-100 bg-dark text-light" rows="6" readonly hidden aria-label="Última traza para copiar"></textarea>
       </details>
     </details>
   </main>

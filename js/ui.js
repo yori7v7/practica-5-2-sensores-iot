@@ -1,4 +1,4 @@
-import { COMMANDS, CONFIG, SHAKE_COMMANDS, STOP } from './config.js';
+import { COMMANDS, CONFIG, SHAKE_COMMANDS, SHAKE_PROFILES, STOP } from './config.js';
 import { API_STATUS } from './api-client.js';
 import { WSS_STATUS } from './ws-client.js';
 import { circularDifference } from './rotation.js';
@@ -118,7 +118,7 @@ export class ControlView {
     if (!output.parentElement.open) return;
     const { wheel, relative } = orientation ?? {};
     const candidate = shake.state === 'tracking'
-      ? COMMANDS[SHAKE_COMMANDS[shake.direction]]?.name ?? 'Ascenso sin acción'
+      ? (profile === SHAKE_PROFILES.assisted.label ? 'CLAXON' : COMMANDS[SHAKE_COMMANDS[shake.direction]]?.name ?? 'Ascenso sin acción')
       : COMMANDS[pending ?? intent.code]?.name ?? '—';
     const reason = shake.reason ?? intent.reason ?? (
       shake.state === 'gravity' ? 'Esperando una referencia fiable de gravedad.'
@@ -136,7 +136,8 @@ export class ControlView {
   intent(intent, active) {
     const labels = { invalid: 'Sin lectura válida', uncalibrated: 'Sin calibrar', calibrating: 'Calibrando',
       neutral: 'DETENER', conflict: 'Conflicto · Detener', stop: 'Parada',
-      shake: 'Sacudida descendente', suspended: intent?.tracking ? 'Reconociendo sacudida' : intent?.reason ?? 'Vuelve a neutral' };
+      shake: intent?.assisted ? 'Sacudida asistida' : 'Sacudida descendente',
+      suspended: intent?.tracking ? 'Reconociendo sacudida' : intent?.reason ?? 'Vuelve a neutral' };
     write(byId('gesture'), labels[intent?.kind] ?? COMMANDS[intent?.code]?.label ?? '—');
     for (const button of this.directions) {
       const code = Number(button.dataset.direction);

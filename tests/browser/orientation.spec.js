@@ -272,3 +272,89 @@ test('el selector desarma con un solo STOP y Muy alta conserva las ocho direccio
   await page.keyboard.up('h');
   expect(await codes(page)).toEqual([1, 0, 1, 0, 9, 0, 8, 0, 10, 0, 2, 0, 6, 0, 4, 0, 5, 0]);
 });
+
+test('Asistido detiene primero, reserva el rumbo para claxon y exige volver a neutral', async ({ page }) => {
+  await page.goto('./');
+  await page.locator('#sim-title').click();
+  await page.locator('#sim-toggle').click();
+  await page.locator('#calibrate').click();
+  await expect(gesture(page)).toHaveText('DETENER');
+  await page.getByText('Cómo usar el control').click();
+  await page.getByLabel('Sensibilidad del claxon').selectOption('assisted');
+  await page.locator('#gesture-debug > summary').click();
+  const pose = (alpha, beta) => page.evaluate(([alpha, beta]) => {
+    document.querySelector('#sim-alpha').value = alpha;
+    document.querySelector('#sim-beta').value = beta;
+  }, [alpha, beta]);
+  await page.keyboard.down('h');
+  await pose(0, 27);
+  await expect(command(page)).toHaveText('AVANZAR · Local');
+  await pose(27, 0);
+  await expect(gesture(page)).toHaveText('Claxon preparado');
+  expect(await codes(page)).toEqual([1, 0]);
+  await page.getByRole('button', { name: 'Luces', exact: true }).click();
+  expect(await codes(page)).toEqual([1, 0]);
+  await page.getByRole('button', { name: 'Simular sacudida ↑' }).click();
+  await expect(command(page)).toHaveText('CLAXON · Local');
+  await expect(gesture(page)).toHaveText('Sacudida asistida');
+  await pose(27, -27);
+  await expect(gesture(page)).toHaveText('Vuelve a neutral');
+  await expect(command(page)).toHaveText('DETENER · Local');
+  expect(await codes(page)).toEqual([1, 0, 128, 0]);
+  await pose(0, 0);
+  await expect(gesture(page)).toHaveText('DETENER');
+  await pose(0, -27);
+  await expect(command(page)).toHaveText('RETROCEDER · Local');
+  await pose(0, 0);
+  await expect(gesture(page)).toHaveText('DETENER');
+  await page.getByRole('button', { name: 'Claxon', exact: true }).click();
+  await expect(command(page)).toHaveText('CLAXON · Local');
+  await expect(command(page)).toHaveText('DETENER · Local');
+  await page.keyboard.up('h');
+  expect(await codes(page)).toEqual([1, 0, 128, 0, 2, 0, 128, 0]);
+});
+
+test('Asistido conserva la traza local con orientación emparejada y permite copiarla si falla el portapapeles', async ({ page }) => {
+  await physicalFixture(page);
+  await page.getByText('Cómo usar el control').click();
+  await page.getByLabel('Sensibilidad del claxon').selectOption('assisted');
+  await page.locator('#gesture-debug > summary').click();
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      writeText: async () => { throw new Error('Sin permiso en la prueba'); },
+    } });
+    setInterval(() => {
+      const elapsed = performance.now() - (window.assistedTestAt ?? -Infinity);
+      const acceleration = elapsed < 65 ? { x: 6, y: -8, z: 0 }
+        : elapsed < 145 ? { x: 0, y: 0, z: 0 }
+          : elapsed < 220 ? { x: -3, y: 4, z: 0 } : { x: 0, y: 0, z: 0 };
+      dispatchEvent(new DeviceMotionEvent('devicemotion', { acceleration }));
+    }, 19);
+  });
+  await expect(page.locator('#motion-note')).toHaveAttribute('data-shake-state', 'ready');
+  await page.keyboard.down('h');
+  await setPose(page, 334, 90, 0);
+  await expect(gesture(page)).toHaveText('Claxon preparado');
+  expect(await codes(page)).toEqual([]);
+  await page.evaluate(() => { window.assistedTestAt = performance.now(); });
+  await expect(command(page)).toHaveText('CLAXON · Local');
+  await expect(command(page)).toHaveText('DETENER · Local');
+  await page.getByRole('button', { name: 'Copiar última traza' }).click();
+  await expect(page.locator('#shake-copy-status')).toContainText('copiarla manualmente');
+  const trace = JSON.parse(await page.getByLabel('Última traza para copiar').inputValue());
+  expect(trace.profile).toBe('Asistido');
+  expect(trace.result).toContain('CLAXON');
+  expect(trace.samples[0].tMs).toBe(0);
+  expect(trace.samples.some(row => row.preparation === 'preparing')).toBe(true);
+  expect(trace.samples.some(row => row.phase === 'impulse' && row.vertical < -2.5 && row.lateral >= 6)).toBe(true);
+  expect(trace.samples.some(row => row.phase === 'braking' && row.vertical > 1.5)).toBe(true);
+  expect(trace.samples.every(row => row.orientationAgeMs >= 0 && row.relative)).toBe(true);
+  await page.keyboard.up('h');
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = async text => { window.copiedTrace = text; };
+  });
+  await page.getByRole('button', { name: 'Copiar última traza' }).click();
+  await expect(page.locator('#shake-copy-status')).toHaveText('Traza copiada.');
+  expect(await page.evaluate(() => JSON.parse(window.copiedTrace))).toEqual(trace);
+  expect(await codes(page)).toEqual([128, 0]);
+});

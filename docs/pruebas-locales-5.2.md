@@ -168,3 +168,38 @@ Las nuevas regresiones cubren señales débiles con aceleración lineal y con gr
 | Playwright en Chrome 158.0.8127.107 con un proceso | 40 | 0 | 0 |
 
 Se pasaron las 85 pruebas anteriores y 8 regresiones nuevas con `npm.cmd test` y `npm.cmd run test:browser -- --workers=1`. Una ejecución intermedia perdió muestras de frenado al coincidir el perfil sintético con los ticks de 50 ms. Se ajustaron solo los tiempos del estímulo del simulador. La prueba de conflicto ahora verifica el DETENER registrado porque el gesto mostrado cambia en la lectura siguiente.
+
+## Sexta validación y claxon asistido
+
+En `5e8eeaf`, el usuario comunicó estos extremos del Xiaomi POCO F3 con el perfil Alta. También observó RETROCEDER y diagonales involuntarias durante las sacudidas. Los datos describen rangos de intentos, sin el orden de las muestras, su duración por fase ni la sincronización de ambos sensores.
+
+| Intento | Vertical mín. / máx. (m/s²) | Lateral máx. (m/s²) | Intervalos (ms) | Resultado comunicado |
+| --- | ---: | ---: | ---: | --- |
+| 1 | −0.18 / 0.80 | 0.69 | 13.8–22.7 | No alcanzó el umbral de impulso. |
+| 2 | −4.27 / 24.56 | 0.47 | 15.3–18.3 | Motivo sin registrar. |
+| 3 | −1.22 / 20.78 | 6.39 | 15.7–17.4 | Cambió la inclinación o hubo demasiada aceleración lateral. |
+
+El intento 1 queda por debajo de ±2.5 m/s². En el segundo, los extremos rebasan las magnitudes de Alta, pero se desconoce cuál llegó primero, cuántas muestras sostuvieron cada pico, si la frenada estuvo dentro de la ventana y si hubo reposo al final. En el tercero, la magnitud del extremo negativo queda por debajo del umbral de inicio descendente y el máximo lateral supera los 5 m/s² del perfil. El aviso anterior reunía cambios de postura y lateralidad, y ese resumen no determina el orden ni el criterio exacto que primero interrumpió el intento. Con intervalos de 13.8–22.7 ms, una pareja contigua puede quedar por debajo de 16 ms. Esta condición pudo reducir la corroboración de picos cortos. Los extremos no demuestran que se aplicara en un intento concreto.
+
+Asistido separa la intención de tocar el claxon de la interpretación de inclinaciones. Mantiene la misma proyección tridimensional y la validación de gravedad. Cada aceleración usa la orientación original más reciente que la precede, hasta 120 ms de desfase. Se descartan los huecos de aceleración mayores de 100 ms. La traza conserva tanto el desfase de orientación como la latencia de llegada para distinguir un problema de sincronización de una fase incompleta. El navegador decide cuándo un cambio de orientación merece un evento. La disponibilidad de muestras recientes al sostener la preparación sigue pendiente de comprobar en el POCO F3. [W3C Device Orientation and Motion](https://www.w3.org/TR/orientation-event/#deviceorientation)
+
+| Parámetro de Asistido | Valor aplicado |
+| --- | --- |
+| Preparación | 20–35° de rumbo relativo a la derecha durante 250 ms, con inclinación y giro tipo volante ≤ 10° respecto al neutral y borde superior a ≤ 25° de la vertical |
+| Tiempo para iniciar una sacudida | 2 s desde «Claxon preparado», tras comprobar reposo |
+| Impulso / frenado | 2.5 / 1.5 m/s² en la vertical proyectada, con cualquiera de los dos signos de inicio |
+| Evidencia por fase | Un pico al umbral y área trapezoidal de 0.015 / 0.009 m/s sobre el 50 % del umbral en impulso / frenado, respectivamente. Se reinicia el tramo de evidencia al caer bajo ese piso o ante un hueco mayor de 65 ms. |
+| Restricciones durante la sacudida | 8 m/s² de aceleración lateral y 28° de cambio en la vertical expresada en los ejes del teléfono |
+| Frenado, bloqueo y pulso | Frenado confirmado a 100–300 ms del inicio, bloqueo de 800 ms y pulso de 500 ms |
+| Retorno | 250 ms de neutral estable tras el pulso o cancelación, incluido rumbo ±10° |
+
+El área se calcula entre muestras que sostienen la misma fase. Un pico aislado carece de área corroborada aunque su amplitud sea alta. Se evita un mínimo fijo entre muestras. El modo asistido necesita reposo previo de 150 ms y no exige una muestra quieta dentro de la ventana de frenado. La preparación explícita distingue la intención y el retorno a neutral posterior protege el control. Un desplazamiento activo se detiene al entrar en la preparación. El rumbo por sí solo nunca activa el claxon.
+
+La traza local retiene hasta 512 muestras y 3.5 s por intento, con un contador de muestras omitidas. Incluye tiempos relativos, X/Y/Z del dato recibido y su origen lineal o con gravedad, aceleraciones proyectada y lateral, orientación relativa emparejada, candidato, fase y diagnóstico. El único envío al portapapeles ocurre al pulsar **Copiar última traza**. La página no transmite esas lecturas.
+
+| Suite final | Aprobadas | Fallidas | Omitidas |
+| --- | ---: | ---: | ---: |
+| Node 24.22.0 | 59 | 0 | 0 |
+| Playwright en Chrome 158.0.8127.107 con un proceso | 42 | 0 | 0 |
+
+Se ejecutaron las 93 pruebas anteriores y 8 nuevas. Las señales sintéticas cubren ambos signos, muestras irregulares de 13–23 ms, picos asimétricos, postura y aceleración diagonal, ruido, picos aislados, preparación y retorno seguro. En Playwright se comprobaron el botón táctil, la supresión de movimientos durante el modo asistido, la copia y su alternativa manual. El estímulo sintético del simulador extiende solo su frenado asistido para tolerar la variación de sus ticks de escritorio. Quedan por comprobar la preparación y el gesto asistido con sensores físicos del POCO F3.

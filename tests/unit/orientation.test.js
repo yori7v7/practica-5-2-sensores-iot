@@ -174,7 +174,7 @@ test('el neutral del simulador recupera los controles de una postura combinada',
 });
 
 test('giros tipo volante a ambos lados se distinguen de las inclinaciones laterales normales', () => {
-  for (const [side, tilt, turn] of [[1, 8, 32], [-1, 4, 16]]) {
+  for (const [side, tilt, turn] of [[1, 8, 128], [-1, 4, 16]]) {
     const engine = physical(90);
     const alpha = side > 0 ? 270 : 90;
     assert.equal(engine.update(sample(280, alpha, 60, 90 * side)).code, tilt);
@@ -192,8 +192,8 @@ test('zona de transición, histéresis y retorno bloquean desplazamientos o giro
   assert.equal(position(280, 49).code, 8);
   assert.equal(position(310, 51).kind, 'wheel-transition');
   assert.equal(position(340, 69).kind, 'wheel-transition');
-  assert.equal(position(370, 70).code, 32);
-  assert.equal(position(400, 56).code, 32);
+  assert.equal(position(370, 70).code, 128);
+  assert.equal(position(400, 56).code, 128);
   assert.equal(position(430, 54).kind, 'wheel-transition');
   assert.equal(position(460, -90).kind, 'wheel-transition');
   assert.equal(position(490, -28).kind, 'wheel-transition');

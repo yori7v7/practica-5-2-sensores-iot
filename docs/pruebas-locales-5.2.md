@@ -289,3 +289,11 @@ Un paso continuo por 90° fuera de ese criterio de pausa no dispara luces ni vel
 Se ejecutaron las 118 pruebas anteriores, adaptadas al nuevo mapeo, y dos regresiones nuevas. Pasaron 70 de 70 pruebas de Node y 50 de 50 de Playwright en Chrome. Las pruebas sintéticas cubren el permiso de Motion denegado, ambos sentidos de giro, la lectura quieta con muestras espaciadas, la caducidad, el tránsito y la pausa a 90°, el pulso único, el retorno a neutral, la liberación antes de confirmar y Escape durante el pulso. También cubren las ocho direcciones, el bloqueo vertical y las sacudidas opcionales.
 
 Para repetir la prueba física, abre la publicación HTTPS en el POCO F3, fija la pantalla en vertical, activa los sensores y calibra. Mantén habilitación desde neutral y gira sin pausa hasta dejar la cámara frontal abajo. Sostén la postura, comprueba **CLAXON → DETENER** una sola vez en la consola y vuelve a neutral. Repite en el sentido contrario. Si el gesto no se confirma, copia el resumen local junto con el ángulo y el tiempo de inversión que muestra el indicador.
+
+## Undécima validación y reasignación del giro derecho
+
+El giro de volante que el usuario validó para VELOCIDAD en el POCO F3 ahora emite CLAXON. La matemática y tolerancias del volante corresponden a la revisión `8956d71`, con transición desde 50°, entrada a 70°, salida por debajo de 55°, desviación máxima de 30° y estabilidad de 250 ms. El giro izquierdo sigue emitiendo LUCES. VELOCIDAD y DEMO_ORIGINAL se solicitan con sus botones locales. El gesto independiente de inversión a 180° se retiró.
+
+Con habilitación desde neutral, el giro horario registra CLAXON (128) una vez y DETENER (0) al cabo del pulso nominal de 500 ms. Mantener el giro no repite el claxon. Se exige neutral para repetir. DETENER, la pérdida de orientación y soltar la habilitación pueden interrumpir el pulso.
+
+Pasaron 66 de 66 pruebas de Node y 45 de 45 de Playwright en Chrome. Las regresiones del gesto retirado se sustituyeron por casos de ambos giros con Motion denegado, pulso único, retorno a neutral, prioridad de Escape y acceso táctil a VELOCIDAD, DEMO_ORIGINAL y CLAXON. Las pruebas de acelerometría siguen siendo sintéticas. Los perfiles Estándar, Alta y Muy alta todavía carecen de validación física satisfactoria. Se conserva `04c9ccc` como referencia de la versión anterior.

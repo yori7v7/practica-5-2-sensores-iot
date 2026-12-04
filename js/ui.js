@@ -120,7 +120,7 @@ export class ControlView {
     const output = byId('gesture-debug-values');
     if (!output.parentElement.open) return;
     if (direct) {
-      write(output, `Perfil activo ${profile} · El claxon usa la orientación del volante.`);
+      write(output, `Perfil activo ${profile} · Volante ${fixed(orientation?.wheel?.angle)}° · Izquierda LUCES · Derecha CLAXON.`);
       write(byId('shake-last-attempt'), attempt
         ? `Historial · Último intento guardado (${attempt.profile}) · ${attempt.result ?? attempt.reason}`
         : 'El último intento se mostrará aquí al terminar.');
@@ -148,26 +148,12 @@ export class ControlView {
       `Posterior ${fixed(sync.afterAt)} ms · Edad previa ${fixed(sync.ageMs)} ms · ${sync.reason ?? '—'}`);
   }
 
-  orientationHorn(status) {
-    const panel = byId('orientation-horn-readiness');
-    panel.hidden = status.profileId !== 'orientation';
-    if (panel.hidden) return;
-    panel.dataset.state = status.state;
-    const { pose, conditions } = status;
-    write(byId('orientation-horn-phase'), `${status.profile} · ${status.held ? 'Habilitado' : 'Desarmado'} · ${status.phase}`);
-    write(byId('orientation-horn-pose'), `Volante ${fixed(pose.wheel)}° · Distancia a la inversión ${fixed(pose.inversionError)}° · ` +
-      `Estabilidad ${status.preparationMs}/250 ms`);
-    const fulfilled = conditions.filter(condition => condition.met).map(condition => condition.label);
-    const unmet = conditions.filter(condition => !condition.met).map(condition => condition.label);
-    write(byId('orientation-horn-conditions'), `Para preparar · Cumple ${fulfilled.join(', ') || '—'} · Pendiente ${unmet.join(', ') || '—'}`);
-  }
-
   intent(intent, active) {
     const labels = { invalid: 'Sin lectura válida', uncalibrated: 'Sin calibrar', calibrating: 'Calibrando',
       neutral: 'DETENER', conflict: 'Conflicto · Detener', stop: 'Parada',
-      horn: 'CLAXON', shake: 'Sacudida descendente',
+      shake: 'Sacudida descendente',
       suspended: intent?.tracking ? 'Reconociendo sacudida' : intent?.reason ?? 'Vuelve a neutral' };
-    write(byId('gesture'), labels[intent?.kind] ?? COMMANDS[intent?.code]?.label ?? '—');
+    write(byId('gesture'), labels[intent?.kind] ?? (intent?.kind === 'turn' ? COMMANDS[intent.code]?.name : COMMANDS[intent?.code]?.label) ?? '—');
     for (const button of this.directions) {
       const code = Number(button.dataset.direction);
       button.dataset.preview = String(code === intent?.code);

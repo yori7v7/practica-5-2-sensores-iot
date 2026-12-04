@@ -115,7 +115,7 @@ test('una sacudida cancela la orientación y emite claxon una vez después del f
 
 test('un giro pide STOP antes de la función y el retorno suspendido conserva el bloqueo discreto', () => {
   const { controller, events } = make();
-  const wheelRight = { kind: 'turn', code: 32 };
+  const wheelRight = { kind: 'turn', code: 128 };
   controller.start(neutral, 0);
   controller.update(candidate(8), 10);
   controller.update(candidate(8), 260);
@@ -125,9 +125,15 @@ test('un giro pide STOP antes de la función y el retorno suspendido conserva el
   controller.update({ kind: 'suspended' }, 550);
   controller.update(wheelRight, 600);
   controller.update(wheelRight, 900);
-  assert.deepEqual(events, [8, 0, 32, 0]);
-  controller.update(neutral, 950);
-  controller.update(wheelRight, 1000);
-  controller.update(wheelRight, 1250);
-  assert.deepEqual(events, [8, 0, 32, 0, 32]);
+  assert.deepEqual(events, [8, 0, 128]);
+  controller.update(wheelRight, 1019);
+  assert.deepEqual(events, [8, 0, 128]);
+  controller.update(wheelRight, 1020);
+  assert.deepEqual(events, [8, 0, 128, 0]);
+  controller.update(wheelRight, 1050);
+  assert.deepEqual(events, [8, 0, 128, 0]);
+  controller.update(neutral, 1100);
+  controller.update(wheelRight, 1150);
+  controller.update(wheelRight, 1400);
+  assert.deepEqual(events, [8, 0, 128, 0, 128]);
 });

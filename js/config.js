@@ -24,9 +24,7 @@ export const SHAKE_PROFILES = Object.freeze({
   'very-high': Object.freeze({ label: 'Muy alta', impulse: 1.5, brake: 0.8, maxTilt: 10, maxLateral: 2.5,
     quiet: 0.55, restMs: 250, support: 0.75, supportMs: 16, settleLimit: 0.55 }),
 });
-export const ORIENTATION_HORN = Object.freeze({ label: 'Orientación directa', inversionMin: 150, neutralWheel: 10,
-  wheelPauseMin: 75, wheelPauseMax: 105, wheelPauseDrift: 5, stabilityMs: 250 });
-export const TURN_COMMANDS = Object.freeze({ left: 16, right: 32 });
+export const TURN_COMMANDS = Object.freeze({ left: 16, right: 128 });
 // Sectores de 45° en sentido horario desde delante.
 export const TILT_COMMANDS = Object.freeze([1, 9, 8, 10, 2, 6, 4, 5]);
 

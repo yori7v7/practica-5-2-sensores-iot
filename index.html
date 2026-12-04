@@ -119,12 +119,6 @@
           </button>
         </div>
         <p class="control-help" id="control-help">Mantén el botón o <kbd>H</kbd> con el teléfono neutral. <kbd>Esc</kbd> detiene.</p>
-        <section id="orientation-horn-readiness" class="mx-3 mt-2 p-2 border border-secondary rounded small" aria-label="Preparación del claxon" hidden>
-          <p id="orientation-horn-phase" class="mb-1 fw-semibold" role="status"></p>
-          <p id="orientation-horn-pose" class="mb-1"></p>
-          <p id="orientation-horn-conditions" class="mb-0"></p>
-        </section>
-
         <div class="direction-pad" id="direction-pad" role="group" aria-label="Ocho direcciones y parada">
           <button type="button" class="btn dpad-key" data-direction="5" aria-label="Avanzar a la izquierda">↖</button>
           <button type="button" class="btn dpad-key" data-direction="1" aria-label="Avanzar">↑</button>
@@ -160,7 +154,7 @@
               <div class="sim-grid">
                 <label>Rumbo <output id="sim-alpha-value">0°</output><input type="range" id="sim-alpha" min="0" max="359" value="0"></label>
                 <label>Inclinación frontal <output id="sim-beta-value">0°</output><input type="range" id="sim-beta" min="-60" max="60" value="0"></label>
-                <label>Lateral y volante <output id="sim-gamma-value">0°</output><input type="range" id="sim-gamma" min="-180" max="180" value="0"></label>
+                <label>Lateral y volante <output id="sim-gamma-value">0°</output><input type="range" id="sim-gamma" min="-100" max="100" value="0"></label>
                 <label>Acel. X <output id="sim-x-value">0 m/s²</output><input type="range" id="sim-x" min="-15" max="15" step="0.1" value="0"></label>
                 <label>Acel. Y <output id="sim-y-value">0 m/s²</output><input type="range" id="sim-y" min="-15" max="15" step="0.1" value="0"></label>
                 <label>Acel. Z <output id="sim-z-value">0 m/s²</output><input type="range" id="sim-z" min="-15" max="15" step="0.1" value="0"></label>
@@ -197,7 +191,7 @@
         <li>Usa Fijar vertical para intentar bloquear la pantalla. Si el navegador no lo permite, desactiva la rotación automática del teléfono.</li>
         <li>Sostén el teléfono en una postura cómoda y pulsa Calibrar. Mantenlo quieto hasta fijar el neutral.</li>
         <li>Mantén habilitación. Aleja de ti el borde superior para avanzar o acércalo para retroceder. Inclínalo hacia un lado para girar. Combina ambas inclinaciones para una diagonal.</li>
-        <li>Desde neutral, mantén la pantalla frente a ti y gira el teléfono como un volante hasta casi 90°. Antihorario activa luces y horario cambia velocidad. Regresa a neutral antes de otro gesto.</li>
+        <li>Desde neutral, mantén la pantalla frente a ti y gira el teléfono como un volante hasta casi 90°. Antihorario activa LUCES y horario activa CLAXON. Vuelve a neutral antes de repetir. VELOCIDAD se activa con su botón.</li>
         <li>En Estándar, Alta o Muy alta, espera «Detector listo». Con el teléfono erguido, impúlsalo brevemente de arriba hacia abajo y deja que frene al terminar el descenso. Si cambias de modalidad, vuelve a habilitar desde neutral.</li>
         <li>Vuelve a neutral entre funciones. También puedes soltar la habilitación o pulsar DETENER. Demo original solo se activa con su botón local.</li>
       </ol>
@@ -210,7 +204,6 @@
           <option value="very-high">Muy alta</option>
         </select>
       </p>
-      <p class="mt-2 mb-0">En Orientación directa, mantén la habilitación desde neutral. Conserva la pantalla bloqueada en vertical y gira físicamente el teléfono como un volante hasta dejar la cámara frontal abajo. Mantén la inversión 250 ms para activar CLAXON y vuelve a neutral. Una pausa cerca de 90° puede activar luces o velocidad.</p>
       <details id="gesture-debug" class="help">
         <summary>Diagnóstico de gestos</summary>
         <p id="gesture-debug-values">Activa los sensores o el simulador. Las lecturas son locales.</p>

@@ -1,4 +1,4 @@
-import { COMMANDS, CONFIG, LOCAL_CODES, STOP } from './config.js';
+import { COMMANDS, CONFIG, LOCAL_CODES, STOP, TURN_COMMANDS } from './config.js';
 
 export function arbitrate({ orientation, manual, shake }) {
   if (manual === STOP || shake === STOP) return { kind: 'stop', code: STOP };
@@ -21,6 +21,7 @@ export class CommandController {
     this.state = 'DESARMADO';
     this.held = false;
     this.active = null;
+    this.turnPulseUntil = null;
     this.lastCode = null;
     this.discreteLatched = false;
     this.pending = null;
@@ -52,6 +53,7 @@ export class CommandController {
     const active = this.active !== null;
     this.held = false;
     this.active = null;
+    this.turnPulseUntil = null;
     this.pending = null;
     this.discreteLatched = false;
     this.setState(error ? 'ERROR' : 'DESARMADO');
@@ -70,6 +72,17 @@ export class CommandController {
         { force: true });
       return;
     }
+    if (this.turnPulseUntil !== null) {
+      if (intent.kind === 'invalid') {
+        this.stop(now, 'Entrada no disponible.', { error: true });
+        return;
+      }
+      if (now < this.turnPulseUntil) return;
+      this.turnPulseUntil = null;
+      this.emit(STOP, now, 'Fin del pulso de claxon.');
+      this.active = null;
+      this.setState('ARMADO');
+    }
     if (intent.kind === 'neutral' || intent.kind === 'suspended') {
       if (this.active !== null) this.emit(STOP, now, intent.kind === 'neutral' ? 'Posición neutral.'
         : intent.reason ?? 'Orientación suspendida por sacudida.');
@@ -80,7 +93,7 @@ export class CommandController {
       return;
     }
     const command = COMMANDS[intent.code];
-    if (!['candidate', 'shake', 'turn', 'horn'].includes(intent.kind) || !command || command.kind === 'stop' ||
+    if (!['candidate', 'shake', 'turn'].includes(intent.kind) || !command || command.kind === 'stop' ||
       !this.available.has(command.code) || command.requires.some(code => !this.available.has(code))) {
       this.stop(now, 'Entrada o capacidad no disponible.', { error: true });
       return;
@@ -98,7 +111,7 @@ export class CommandController {
       this.stop(now, 'Vuelve a neutral antes de activar una función.', { force: true });
       return;
     }
-    if (intent.kind !== 'shake' && intent.kind !== 'horn') {
+    if (intent.kind !== 'shake') {
       if (this.pending?.code !== command.code) this.pending = { code: command.code, since: now };
       if (now - this.pending.since < this.config.stabilityMs) return;
     }
@@ -106,7 +119,9 @@ export class CommandController {
     this.active = command.code;
     this.discreteLatched = command.kind === 'discrete';
     this.setState('LOCAL');
-    const reason = intent.kind === 'horn' ? 'Inversión confirmada.'
+    const turnHorn = intent.kind === 'turn' && command.code === TURN_COMMANDS.right;
+    if (turnHorn) this.turnPulseUntil = now + this.config.pulseMs;
+    const reason = turnHorn ? 'Giro de volante a la derecha.'
       : intent.kind === 'shake' ? 'Sacudida descendente reconocida.' : 'Transición local.';
     this.emit(command.code, now, reason);
   }

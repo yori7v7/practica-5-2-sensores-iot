@@ -7,21 +7,13 @@ const flat = { alpha: 0, beta: 0, gamma: 0 };
 const upRight = { alpha: 190, beta: 90, gamma: 0 };
 const rotated = { alpha: 12, beta: 0, gamma: 90 };
 
-test('Asistido registra la habilitación aunque falten muestras y conserva el resultado por perfil', () => {
+test('el detector conserva el historial de su perfil y rechaza una modalidad ajena', () => {
   const engine = new ShakeEngine();
-  engine.beginAttempt(10, 'synthetic-test', 'Reposo.');
-  engine.setProfile('assisted');
-  assert.equal(engine.profileKey, 'assisted');
+  engine.beginAttempt(10, 'synthetic-test', 'Observación.');
+  assert.equal(engine.setProfile('orientation'), null);
+  engine.setProfile('high');
+  assert.equal(engine.profileKey, 'high');
   assert.equal(engine.lastSummary.profile, 'Estándar');
-  assert.equal(engine.activeSummary, null);
-  engine.beginAssistedAttempt(50, 'synthetic-test');
-  engine.describeAssistance({ blocked: ['heading'] });
-  assert.equal(engine.activeSummary.profile, 'Asistido');
-  assert.equal(engine.activeSummary.samples, 0);
-  assert.equal(engine.activeSummary.result, null);
-  engine.interrupt('Habilitación liberada.');
-  assert.equal(engine.lastSummary.profile, 'Asistido');
-  assert.deepEqual(engine.lastSummary.preparation.blocked, ['heading']);
 });
 const fixture = (options = {}) => {
   const engine = new ShakeEngine();
@@ -338,75 +330,52 @@ test('el diagnóstico conserva extremos y cadencia del intento bajo el umbral tr
   assert.deepEqual(f.events, []);
 });
 
-test('Asistido reconoce ambos signos con cadencia de 13–23 ms, picos dispares y aceleración diagonal', () => {
-  for (const sign of [1, -1]) {
+test('los perfiles de sacudida detectan frenado descendente con cadencia irregular', () => {
+  for (const profile of ['standard', 'high', 'very-high']) {
     for (const kind of ['linear', 'with-gravity']) {
-      const f = fixture({ profile: 'assisted', kind, attitude: upRight });
-      f.rest();
-      const context = { gate: 'prepared', enabled: true, source: 'synthetic-test' };
-      const tilt = { ...upRight, beta: 73 };
-      for (const [at, z, x] of [[200, 20, 3.8], [213, 7, 6.39], [230, 0, 0], [253, 0, 0],
-        [269, 0, 0], [292, -0.4, 0], [306, -4.27, -5.5], [321, -1.8, -3], [338, -4, 0], [354, 0, 0]]) {
-        f.write(at, sign * z, at === 200 ? upRight : tilt, sign * x, { context });
-      }
-      assert.deepEqual(f.events, [{ direction: '3d', code: 128, at: 321, assisted: true }]);
-      assert.match(f.engine.lastTrace.result, /asistida confirmada/);
-      assert.equal(f.engine.lastTrace.source, 'synthetic-test');
-      assert.equal(f.engine.lastTrace.samples[1].gapMs, 13);
-      assert.equal(f.engine.lastTrace.samples.at(-1).tMs, 121);
-      assert.equal(f.engine.lastTrace.samples.at(-1).candidate, '3d');
+      const f = fixture({ profile, kind });
+      for (let at = 0; at <= 280; at += 40) f.write(at, 0);
+      for (const [at,z] of [[320,-7],[339,-6],[359,-6],[382,0],[406,0],[431,4],[450,4],[470,0]]) f.write(at,z);
+      assert.deepEqual(f.events.map(event => event.code), [128]);
     }
   }
 });
 
-test('Asistido rechaza la inversión sin impulso, picos aislados, ruido y frenado sin apoyo en ventana', () => {
-  const traces = [
-    [[200, 25], [215, 0], [234, 0], [252, 0], [270, 0], [289, 0], [309, -4], [327, -4]],
-    [[200, 7], [213, 3], [221, -4], [240, -5], [249, -4], [263, 0], [309, 0]],
-    Array.from({ length: 15 }, (_, i) => [200 + i * 18, 0.6 * Math.sin(i), 0.8]),
-  ];
-  for (const trace of traces) {
-    const f = fixture({ profile: 'assisted', attitude: upRight });
+test('Estándar rechaza ruido, picos aislados y frenado temprano sin dos muestras en la ventana', () => {
+  for (const trace of [
+    [[0,-25],[19,0],[39,0],[130,4],[149,4]],
+    [[0,-7],[19,-6],[39,0],[59,5],[79,5],[99,0],[119,0],[140,0]],
+    [[0,-0.8],[18,1.1],[37,-1.2],[52,0.1],[71,0]],
+  ]) {
+    const f = fixture();
     f.rest();
-    const context = { gate: 'prepared', enabled: true };
-    trace.forEach(([at, z, x]) => f.write(at, z, { ...upRight, alpha: 334 }, x, { context }));
+    trace.forEach(([dt,z]) => f.write(200+dt,z));
     assert.deepEqual(f.events, []);
   }
-  const unprepared = fixture({ profile: 'assisted', attitude: upRight });
-  unprepared.rest();
-  unprepared.shake(200, -1);
-  assert.deepEqual(unprepared.events, []);
-  assert.equal(unprepared.engine.candidate, null);
 });
 
-test('Asistido reconoce sacudidas laterales puras y rechaza una aceleración perpendicular como frenado', () => {
-  for (const perpendicular of [false, true]) {
-    const f = fixture({ profile: 'assisted' });
-    f.rest();
-    for (const [at, x, brake] of [[200, 4, 0], [219, 3.3, 0], [238, 0, 0], [257, 0, -2.8], [274, 0, -2.1]]) {
-      const acceleration = { x: perpendicular ? x : x + brake, y: perpendicular ? brake : 0, z: 0 };
-      f.write(at, 0, flat, 0, { acceleration, context: { gate: 'prepared', enabled: true } });
-    }
-    assert.deepEqual(f.events.map(({ code }) => code), perpendicular ? [] : [128]);
+test('los perfiles de sacudida no interpretan un golpe lateral puro como claxon', () => {
+  for (const profile of ['standard','high','very-high']) {
+    const f = fixture({ profile });
+    for (let at=0; at<=280; at+=40) f.write(at,0);
+    for (const [at,x] of [[320,6],[340,5],[375,0],[435,-4],[455,-4],[475,0]]) f.write(at,0,flat,x);
+    assert.deepEqual(f.events, []);
   }
 });
 
-test('el perfil sintético asistido tolera variaciones del temporizador de escritorio', () => {
-  for (const ticks of [[0, 49, 99, 149, 199, 249], [0, 57, 110, 168, 238, 280]]) {
-    const f = fixture({ profile: 'assisted', attitude: upRight });
+test('el perfil sintético tolera variaciones del temporizador de escritorio', () => {
+  for (const ticks of [[0,49,99,149,199,249],[0,53,101,160,219,263]]) {
+    const f = fixture({ attitude: upRight });
     f.rest();
-    const context = { gate: 'prepared', enabled: true };
-    for (const offset of ticks) {
-      f.write(200 + offset, 0, upRight, 0, { context, acceleration: simulatedAcceleration('up', offset, upRight, true) });
-    }
-    assert.deepEqual(f.events.map(({ code }) => code), [128]);
+    for (const offset of ticks) f.write(200+offset,0,upRight,0,{ acceleration: simulatedAcceleration('down',offset,upRight) });
+    assert.deepEqual(f.events.map(event => event.code), [128]);
   }
 });
 
-test('la traza conserva proyección, sincronización y motivo y limita muestras en intentos asistidos', () => {
-  const f = fixture({ profile: 'assisted', attitude: upRight });
-  const context = { gate: 'preparing', enabled: false, source: 'synthetic-test' };
-  for (let i = 0; i < 600; i++) f.write(i * 4, 0, upRight, 0, { context });
+test('la traza conserva proyección, sincronización y motivo y limita muestras del intento', () => {
+  const f = fixture({ attitude: upRight });
+  f.engine.beginAttempt(0, 'synthetic-test', 'Ruido bajo umbral.');
+  for (let i = 0; i < 600; i++) f.write(i * 0.4, 0, upRight);
   f.engine.interrupt('Prueba de límite.');
   assert.equal(f.engine.lastTrace.samples.length, 512);
   assert.equal(f.engine.lastTrace.omitted, 88);
@@ -416,11 +385,10 @@ test('la traza conserva proyección, sincronización y motivo y limita muestras 
   f.engine.reset();
   assert.equal(f.engine.lastTrace.samples.length, 512);
 
-  const paired = fixture({ profile: 'assisted', attitude: upRight });
+  const paired = fixture({ attitude: upRight });
   paired.rest();
-  const ready = { gate: 'prepared', enabled: true };
-  paired.write(200, -6, upRight, 0, { context: ready, now: 210, orientationAt: 196 });
-  paired.write(215, -5, upRight, 0, { context: ready, now: 225, orientationAt: 220 });
+  paired.write(200, -6, upRight, 0, { now: 210, orientationAt: 196 });
+  paired.write(215, -5, upRight, 0, { now: 225, orientationAt: 220 });
   const [good, rejected] = paired.engine.lastTrace.samples;
   assert.equal(good.orientationAgeMs, 4);
   assert.equal(good.deliveryMs, 10);

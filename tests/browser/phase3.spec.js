@@ -190,6 +190,8 @@ test('lecturas nulas no reinician el timeout y los ciclos retiran sus listeners'
 
 test('perfil sintético suspende el movimiento y exige neutral antes de admitir otro', async ({ page }) => {
   await page.goto('./');
+  await page.locator('details.help').first().evaluate(panel => { panel.open = true; });
+  await page.getByLabel('Modalidad del claxon').selectOption('standard');
   await enableSimulation(page);
   await page.keyboard.down('h');
   const tilt = value => page.locator('#sim-beta').evaluate((element, value) => { element.value = value; }, value);
@@ -217,6 +219,8 @@ test('perfil sintético suspende el movimiento y exige neutral antes de admitir 
 
 test('eventos sintéticos con gravedad y teléfono vertical confirman un claxon descendente tras el frenado', async ({ page }) => {
   await prepareDesktop(page, 'no-events');
+  await page.locator('details.help').first().evaluate(panel => { panel.open = true; });
+  await page.getByLabel('Modalidad del claxon').selectOption('standard');
   await page.getByRole('button', { name: 'Activar sensores' }).click();
   await page.evaluate(() => {
     window.emitPose = () => {

@@ -270,3 +270,22 @@ En el recorrido hacia la inversión, los cambios de ángulo reinician la espera 
 | Playwright en Chrome 158.0.8127.107 con un proceso | 48 | 0 | 0 |
 
 Se ejecutaron las 115 pruebas previas, con las expectativas de Asistido adaptadas, y tres regresiones nuevas. Se comprobaron en condiciones sintéticas la inversión en ambos sentidos, el frenado lateral y diagonal, la ausencia de acción al invertir sin sacudir, el tránsito por 90°, la pausa deliberada, el único pulso, el retorno a neutral y el botón táctil. La comprobación física del gesto nuevo queda pendiente en el POCO F3.
+
+## Décima validación y claxon por orientación directa
+
+En `85946a4` el usuario confirmó que el POCO F3 mostraba una inversión cercana a 170–180° mientras persistía «Giro de volante en transición». En el código anterior esa transición era el estado de reserva del volante. También podía persistir al cruzar el signo en ±180°. El claxon dependía de que un detector aparte confirmara la preparación y una sacudida. Ver el ángulo correcto no garantizaba que esas condiciones se cumplieran. La lectura comunicada no identifica cuál falló en el teléfono.
+
+**Orientación directa** es ahora la modalidad inicial. Usa el ángulo de volante respecto a la calibración y evalúa la inversión antes de resolver el giro auxiliar. La confirmación funciona con orientación vigente aunque el navegador espacie las muestras al sostener la postura. Los datos inválidos, la caducidad de 500 ms, el cambio de referencia, la liberación y DETENER mantienen el desarme o la parada correspondiente.
+
+| Parámetro | Valor |
+| --- | --- |
+| Inversión con habilitación desde neutral | 150–180° de magnitud en cualquiera de los dos sentidos durante 250 ms |
+| Pulso local | CLAXON (128) durante 500 ms y luego DETENER (0) |
+| Retorno | 250 ms de neutral válido después del pulso |
+| Luces y velocidad con Orientación directa | Pausa de 250 ms entre 75° y 105°, con hasta 5° de variación desde el comienzo de la pausa |
+
+Un paso continuo por 90° fuera de ese criterio de pausa no dispara luces ni velocidad. Una detención deliberada cerca de 90° puede activar la función correspondiente. El regreso desde la inversión suspende giros y desplazamientos hasta neutral. El gesto directo prescinde de Motion, gravedad y sincronización. Estándar, Alta, Muy alta y el botón táctil conservan sus reglas. La acelerometría académica sigue disponible en Estándar y su validación física queda pendiente.
+
+Se ejecutaron las 118 pruebas anteriores, adaptadas al nuevo mapeo, y dos regresiones nuevas. Pasaron 70 de 70 pruebas de Node y 50 de 50 de Playwright en Chrome. Las pruebas sintéticas cubren el permiso de Motion denegado, ambos sentidos de giro, la lectura quieta con muestras espaciadas, la caducidad, el tránsito y la pausa a 90°, el pulso único, el retorno a neutral, la liberación antes de confirmar y Escape durante el pulso. También cubren las ocho direcciones, el bloqueo vertical y las sacudidas opcionales.
+
+Para repetir la prueba física, abre la publicación HTTPS en el POCO F3, fija la pantalla en vertical, activa los sensores y calibra. Mantén habilitación desde neutral y gira sin pausa hasta dejar la cámara frontal abajo. Sostén la postura, comprueba **CLAXON → DETENER** una sola vez en la consola y vuelve a neutral. Repite en el sentido contrario. Si el gesto no se confirma, copia el resumen local junto con el ángulo y el tiempo de inversión que muestra el indicador.

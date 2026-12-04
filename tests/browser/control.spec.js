@@ -114,6 +114,8 @@ test('puntero sostenido y liberación fuera del botón provocan STOP', async ({ 
 
 test('rotación y sacudida simulada disparan funciones discretas y parada prioritaria', async ({ page }) => {
   await simulator(page);
+  await page.locator('details.help').first().evaluate(panel => { panel.open = true; });
+  await page.getByLabel('Modalidad del claxon').selectOption('standard');
   await page.keyboard.down('h');
   await setValues(page, { gamma: -90 });
   await expect(page.locator('#command')).toHaveText('LUCES · Local');
@@ -173,6 +175,8 @@ test('eventos de dispositivo sintéticos, lectura cruda y caducidad detienen un 
     }
   });
   await page.goto('./');
+  await page.locator('details.help').first().evaluate(panel => { panel.open = true; });
+  await page.getByLabel('Modalidad del claxon').selectOption('standard');
   await page.getByRole('button', { name: 'Activar sensores' }).click();
   await page.evaluate(() => {
     window.orientationTimer = setInterval(() => {

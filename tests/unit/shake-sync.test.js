@@ -98,14 +98,17 @@ test('limita el búfer de ambos sensores y el resumen conserva un fallo aun si l
   assert.match(sync.enqueue(motion, 140, 141).reason, /lleno/);
 
   const engine = new ShakeEngine();
-  engine.setProfile('assisted');
-  for (let at = 0; at < 530; at++) engine.update({ ...motion, at }, pose(at), at, { gate: 'preparing' });
-  const context = { gate: 'prepared', synchronization: { state: 'discarded', motionAt: 536, beforeAt: 368,
+  engine.beginAttempt(0, 'synthetic-test', 'Observación.');
+  for (let i = 0; i < 530; i++) {
+    const at = i * 0.4;
+    engine.update({ ...motion, at }, pose(at), at);
+  }
+  const context = { synchronization: { state: 'discarded', motionAt: 220, beforeAt: 53,
     reason: 'Sin orientación anterior vigente.' } };
-  engine.update({ ...motion, at: 536 }, undefined, 552, context);
+  engine.update({ ...motion, at: 220 }, undefined, 236, context);
   assert.equal(engine.lastTrace.samples.length, 512);
   assert.equal(engine.lastSummary.recent.length, 6);
-  assert.equal(engine.lastSummary.recent.at(-1).sync.motionMs, 536);
-  assert.equal(engine.lastSummary.synchronization.beforeMs, 368);
+  assert.equal(engine.lastSummary.recent.at(-1).sync.motionMs, 220);
+  assert.equal(engine.lastSummary.synchronization.beforeMs, 53);
   assert.match(engine.lastSummary.result, /Sin orientación/);
 });

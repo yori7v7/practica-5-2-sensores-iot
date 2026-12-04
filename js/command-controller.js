@@ -80,7 +80,7 @@ export class CommandController {
       return;
     }
     const command = COMMANDS[intent.code];
-    if (!['candidate', 'shake', 'turn'].includes(intent.kind) || !command || command.kind === 'stop' ||
+    if (!['candidate', 'shake', 'turn', 'horn'].includes(intent.kind) || !command || command.kind === 'stop' ||
       !this.available.has(command.code) || command.requires.some(code => !this.available.has(code))) {
       this.stop(now, 'Entrada o capacidad no disponible.', { error: true });
       return;
@@ -98,7 +98,7 @@ export class CommandController {
       this.stop(now, 'Vuelve a neutral antes de activar una función.', { force: true });
       return;
     }
-    if (intent.kind !== 'shake') {
+    if (intent.kind !== 'shake' && intent.kind !== 'horn') {
       if (this.pending?.code !== command.code) this.pending = { code: command.code, since: now };
       if (now - this.pending.since < this.config.stabilityMs) return;
     }
@@ -106,8 +106,8 @@ export class CommandController {
     this.active = command.code;
     this.discreteLatched = command.kind === 'discrete';
     this.setState('LOCAL');
-    const reason = intent.kind === 'shake'
-      ? (intent.assisted ? 'Sacudida asistida reconocida.' : 'Sacudida descendente reconocida.') : 'Transición local.';
+    const reason = intent.kind === 'horn' ? 'Inversión confirmada.'
+      : intent.kind === 'shake' ? 'Sacudida descendente reconocida.' : 'Transición local.';
     this.emit(command.code, now, reason);
   }
 }

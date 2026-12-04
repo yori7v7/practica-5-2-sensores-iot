@@ -1,4 +1,4 @@
-import { COMMANDS, CONFIG, SHAKE_COMMANDS, SHAKE_PROFILES, STOP } from './config.js';
+import { COMMANDS, CONFIG, SHAKE_COMMANDS, STOP } from './config.js';
 import { API_STATUS } from './api-client.js';
 import { WSS_STATUS } from './ws-client.js';
 import { circularDifference } from './rotation.js';
@@ -18,8 +18,6 @@ const sensorLabels = {
 const stateLabels = { DESARMADO: 'Desarmado', ARMADO: 'Armado', LOCAL: 'Simulando', ERROR: 'Error' };
 const syncLabels = { exact: 'exacta', previous: 'previa', interpolated: 'interpolada', pending: 'en espera',
   discarded: 'descartada', cancelled: 'cancelada' };
-const shakeLabels = { unavailable: 'no disponible', gravity: 'validando gravedad', resting: 'esperando reposo',
-  ready: 'listo', tracking: 'impulso y frenado', cooldown: 'en pausa' };
 
 export class ControlView {
   constructor() {
@@ -109,6 +107,7 @@ export class ControlView {
       unavailable: 'Sacudidas no disponibles', gravity: 'Validando gravedad',
       resting: 'Esperando reposo', ready: 'Detector listo',
       tracking: 'Impulso y frenado', cooldown: 'Pausa de sacudidas',
+      orientation: 'Claxon directo por orientación',
     };
     const prefix = simulation ? 'Datos simulados' : (this.motionDetail ?? label).replace(/\.$/, '');
     const note = byId('motion-note');
@@ -117,12 +116,20 @@ export class ControlView {
     write(note, prefix + ' · ' + messages[result.state] + vertical);
   }
 
-  diagnostics(orientation, shake, intent, pending, { profile, gapMs, lateral, rejection, attempt }, sync) {
+  diagnostics(orientation, shake, intent, pending, { profile, gapMs, lateral, rejection, attempt, direct }, sync) {
     const output = byId('gesture-debug-values');
     if (!output.parentElement.open) return;
+    if (direct) {
+      write(output, `Perfil activo ${profile} · El claxon usa la orientación del volante.`);
+      write(byId('shake-last-attempt'), attempt
+        ? `Historial · Último intento guardado (${attempt.profile}) · ${attempt.result ?? attempt.reason}`
+        : 'El último intento se mostrará aquí al terminar.');
+      write(byId('shake-sync-status'), '');
+      return;
+    }
     const { wheel, relative } = orientation ?? {};
     const candidate = shake.state === 'tracking'
-      ? (profile === SHAKE_PROFILES.assisted.label ? 'CLAXON' : COMMANDS[SHAKE_COMMANDS[shake.direction]]?.name ?? 'Ascenso sin acción')
+      ? COMMANDS[SHAKE_COMMANDS[shake.direction]]?.name ?? 'Ascenso sin acción'
       : COMMANDS[pending ?? intent.code]?.name ?? '—';
     const reason = shake.reason ?? intent.reason ?? (
       shake.state === 'gravity' ? 'Esperando una referencia fiable de gravedad.'
@@ -141,26 +148,24 @@ export class ControlView {
       `Posterior ${fixed(sync.afterAt)} ms · Edad previa ${fixed(sync.ageMs)} ms · ${sync.reason ?? '—'}`);
   }
 
-  assistance(status) {
-    const panel = byId('assisted-readiness');
-    panel.hidden = status.profileId !== 'assisted';
+  orientationHorn(status) {
+    const panel = byId('orientation-horn-readiness');
+    panel.hidden = status.profileId !== 'orientation';
     if (panel.hidden) return;
     panel.dataset.state = status.state;
     const { pose, conditions } = status;
-    write(byId('assisted-phase'), `${status.profile} · ${status.held ? 'Habilitado' : 'Desarmado'} · ${status.phase}` +
-      (status.outcome ? ` · ${status.outcome}` : ''));
-    write(byId('assisted-pose'), `Volante ${fixed(pose.wheel)}° · Distancia a la inversión ${fixed(pose.inversionError)}° · ` +
-      `Acelerómetro ${shakeLabels[status.accelerometer]} · Sincronización ${syncLabels[status.synchronization] ?? 'sin muestras'}` +
-      ` (${status.pending} pendientes) · Preparación ${status.preparationMs}/250 ms`);
+    write(byId('orientation-horn-phase'), `${status.profile} · ${status.held ? 'Habilitado' : 'Desarmado'} · ${status.phase}`);
+    write(byId('orientation-horn-pose'), `Volante ${fixed(pose.wheel)}° · Distancia a la inversión ${fixed(pose.inversionError)}° · ` +
+      `Estabilidad ${status.preparationMs}/250 ms`);
     const fulfilled = conditions.filter(condition => condition.met).map(condition => condition.label);
     const unmet = conditions.filter(condition => !condition.met).map(condition => condition.label);
-    write(byId('assisted-conditions'), `Para preparar · Cumple ${fulfilled.join(', ') || '—'} · Pendiente ${unmet.join(', ') || '—'}`);
+    write(byId('orientation-horn-conditions'), `Para preparar · Cumple ${fulfilled.join(', ') || '—'} · Pendiente ${unmet.join(', ') || '—'}`);
   }
 
   intent(intent, active) {
     const labels = { invalid: 'Sin lectura válida', uncalibrated: 'Sin calibrar', calibrating: 'Calibrando',
       neutral: 'DETENER', conflict: 'Conflicto · Detener', stop: 'Parada',
-      shake: intent?.assisted ? 'Sacudida asistida' : 'Sacudida descendente',
+      horn: 'CLAXON', shake: 'Sacudida descendente',
       suspended: intent?.tracking ? 'Reconociendo sacudida' : intent?.reason ?? 'Vuelve a neutral' };
     write(byId('gesture'), labels[intent?.kind] ?? COMMANDS[intent?.code]?.label ?? '—');
     for (const button of this.directions) {

@@ -131,6 +131,8 @@ test('trayectoria sintética de lateral a volante detiene primero y bloquea el r
 
 test('sacudida sintética con rumbo incidental y eventos cruzados deja admitir avance y retroceso', async ({ page }) => {
   await physicalFixture(page);
+  await page.locator('details.help').first().evaluate(panel => { panel.open = true; });
+  await page.getByLabel('Modalidad del claxon').selectOption('standard');
   await page.evaluate(() => {
     clearInterval(window.poseTimer);
     setInterval(() => {
@@ -173,11 +175,12 @@ test('sacudida sintética con rumbo incidental y eventos cruzados deja admitir a
 
 test('un ascenso sintético con inclinación interrumpe el movimiento, sin claxon ni reanudación fuera de neutral', async ({ page }) => {
   await page.goto('./');
+  await page.locator('details.help').first().evaluate(panel => { panel.open = true; });
+  await page.getByLabel('Modalidad del claxon').selectOption('standard');
   await page.locator('#sim-title').click();
   await page.locator('#sim-toggle').click();
   await page.locator('#calibrate').click();
   await expect(gesture(page)).toHaveText('DETENER');
-  await page.getByText('Cómo usar el control').click();
   await page.locator('#gesture-debug > summary').click();
   const rotate = beta => page.locator('#sim-beta').evaluate((slider, value) => { slider.value = value; }, beta);
   const detector = page.locator('#motion-note');
@@ -201,9 +204,10 @@ test('un ascenso sintético con inclinación interrumpe el movimiento, sin claxo
 
 test('una señal descendente débil queda en el diagnóstico y solo Muy alta admite el claxon seguido de neutral', async ({ page }) => {
   await physicalFixture(page);
-  await page.getByText('Cómo usar el control').click();
+  await page.locator('details.help').first().evaluate(panel => { panel.open = true; });
+  await page.getByLabel('Modalidad del claxon').selectOption('standard');
   await page.locator('#gesture-debug > summary').click();
-  const sensitivity = page.getByLabel('Sensibilidad del claxon');
+  const sensitivity = page.getByLabel('Modalidad del claxon');
   const detector = page.locator('#motion-note');
   const attempt = page.locator('#shake-last-attempt');
   await expect(sensitivity).toHaveValue('standard');
@@ -253,7 +257,7 @@ test('el selector desarma con un solo STOP y Muy alta conserva las ocho direccio
   await page.keyboard.down('h');
   await tilt(24, 0);
   await expect(command(page)).toHaveText('AVANZAR · Local');
-  await page.getByLabel('Sensibilidad del claxon').selectOption('very-high');
+  await page.getByLabel('Modalidad del claxon').selectOption('very-high');
   await expect(page.locator('#state-badge')).toHaveText('Desarmado');
   await tilt(0, 0);
   await expect(gesture(page)).toHaveText('DETENER');
@@ -273,14 +277,14 @@ test('el selector desarma con un solo STOP y Muy alta conserva las ocho direccio
   expect(await codes(page)).toEqual([1, 0, 1, 0, 9, 0, 8, 0, 10, 0, 2, 0, 6, 0, 4, 0, 5, 0]);
 });
 
-test('Asistido detiene primero, reserva la inversión para claxon y exige volver a neutral', async ({ page }) => {
+test('Orientación directa detiene primero, reserva la inversión para claxon y exige volver a neutral', async ({ page }) => {
   await page.goto('./');
   await page.locator('#sim-title').click();
   await page.locator('#sim-toggle').click();
   await page.locator('#calibrate').click();
   await expect(gesture(page)).toHaveText('DETENER');
   await page.getByText('Cómo usar el control').click();
-  await page.getByLabel('Sensibilidad del claxon').selectOption('assisted');
+  await page.getByLabel('Modalidad del claxon').selectOption('orientation');
   await page.locator('#gesture-debug > summary').click();
   const pose = (gamma, beta) => page.evaluate(([gamma, beta]) => {
     document.querySelector('#sim-gamma').value = gamma;
@@ -290,20 +294,18 @@ test('Asistido detiene primero, reserva la inversión para claxon y exige volver
   await pose(0, 27);
   await expect(command(page)).toHaveText('AVANZAR · Local');
   await pose(180, 0);
-  await expect(gesture(page)).toHaveText('Claxon preparado');
+  await expect(gesture(page)).toHaveText('Confirmando inversión');
   expect(await codes(page)).toEqual([1, 0]);
   await page.getByRole('button', { name: 'Luces', exact: true }).click();
   expect(await codes(page)).toEqual([1, 0]);
-  await page.getByRole('button', { name: 'Simular sacudida ↑' }).click();
   await expect(command(page)).toHaveText('CLAXON · Local');
-  await expect(gesture(page)).toHaveText('Sacudida asistida');
+  await expect(gesture(page)).toHaveText('CLAXON');
   await pose(180, -27);
   await expect(gesture(page)).toHaveText('Vuelve a neutral');
   await expect(command(page)).toHaveText('DETENER · Local');
   expect(await codes(page)).toEqual([1, 0, 128, 0]);
-  await expect(page.locator('#motion-note')).toHaveAttribute('data-shake-state', 'ready');
-  await page.getByRole('button', { name: 'Simular sacudida ↑' }).click();
-  await page.waitForTimeout(350);
+  await expect(page.locator('[data-shake="up"]')).toBeDisabled();
+  await page.waitForTimeout(850);
   expect(await codes(page)).toEqual([1, 0, 128, 0]);
   await pose(0, 0);
   await expect(gesture(page)).toHaveText('DETENER');
@@ -318,55 +320,38 @@ test('Asistido detiene primero, reserva la inversión para claxon y exige volver
   expect(await codes(page)).toEqual([1, 0, 128, 0, 2, 0, 128, 0]);
 });
 
-test('Asistido conserva la traza local con orientación emparejada y permite copiarla si falla el portapapeles', async ({ page }) => {
-  await physicalFixture(page);
-  await page.getByText('Cómo usar el control').click();
-  await page.getByLabel('Sensibilidad del claxon').selectOption('assisted');
-  await page.locator('#gesture-debug > summary').click();
-  await page.evaluate(() => {
-    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
-      writeText: async () => { throw new Error('Sin permiso en la prueba'); },
+test('la orientación directa predeterminada funciona con Motion denegado por ambos lados', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(DeviceMotionEvent, 'requestPermission', { value: async () => 'denied' });
+    Object.defineProperty(navigator, 'clipboard', { value: {
+      writeText: async () => { throw new Error('Permiso denegado en prueba'); },
     } });
-    setInterval(() => {
-      const elapsed = performance.now() - (window.assistedTestAt ?? -Infinity);
-      const acceleration = elapsed < 65 ? { x: 6, y: -8, z: 0 }
-        : elapsed < 145 ? { x: 0, y: 0, z: 0 }
-          : elapsed < 220 ? { x: -3, y: 4, z: 0 } : { x: 0, y: 0, z: 0 };
-      dispatchEvent(new DeviceMotionEvent('devicemotion', { acceleration }));
-    }, 19);
   });
-  await expect(page.locator('#motion-note')).toHaveAttribute('data-shake-state', 'ready');
+  await physicalFixture(page);
+  await page.locator('details.help').first().evaluate(panel => { panel.open = true; });
+  await expect(page.getByLabel('Modalidad del claxon')).toHaveValue('orientation');
   await page.keyboard.down('h');
-  await setPose(page, 270, -75, 90);
-  await expect(gesture(page)).toHaveText('Claxon preparado');
-  expect(await codes(page)).toEqual([]);
-  await page.evaluate(() => { window.assistedTestAt = performance.now(); });
-  await expect(command(page)).toHaveText('CLAXON · Local');
-  await expect(command(page)).toHaveText('DETENER · Local');
-  await page.getByRole('button', { name: 'Copiar última traza' }).click();
-  await expect(page.locator('#shake-copy-status')).toContainText('copiarla manualmente');
-  const trace = JSON.parse(await page.getByLabel('Última traza para copiar').inputValue());
-  expect(trace.profile).toBe('Asistido');
-  expect(trace.result).toContain('CLAXON');
-  expect(trace.samples[0].tMs).toBeGreaterThanOrEqual(0);
-  expect(trace.samples.some(row => row.preparation === 'preparing')).toBe(true);
-  expect(trace.samples.some(row => row.phase === 'impulse' && row.acceleration.y < -2.5 && row.candidate === '3d')).toBe(true);
-  expect(trace.samples.some(row => row.phase === 'braking' && row.acceleration.y > 1.5)).toBe(true);
-  expect(trace.samples.every(row => row.orientationAgeMs >= 0 && row.relative)).toBe(true);
+  for (const [alpha, gamma, expected] of [[270,90,[128,0]], [90,-90,[128,0,128,0]]]) {
+    await setPose(page, alpha, -76, gamma);
+    await expect(gesture(page)).toHaveText('CLAXON');
+    await expect(command(page)).toHaveText('DETENER · Local');
+    expect(await codes(page)).toEqual(expected);
+    await setPose(page, 0, 90, 0);
+    await expect(gesture(page)).toHaveText('DETENER');
+  }
   await page.keyboard.up('h');
-  await page.evaluate(() => {
-    navigator.clipboard.writeText = async text => { window.copiedTrace = text; };
-  });
-  await page.getByRole('button', { name: 'Copiar última traza' }).click();
-  await expect(page.locator('#shake-copy-status')).toHaveText('Traza copiada.');
-  expect(await page.evaluate(() => JSON.parse(window.copiedTrace))).toEqual(trace);
-  expect(await codes(page)).toEqual([128, 0]);
+  await page.locator('#gesture-debug > summary').click();
+  await page.getByRole('button', { name: 'Copiar resumen del intento' }).click();
+  const summary = JSON.parse(await page.getByLabel('Última traza para copiar').inputValue());
+  expect(summary.current.profileId).toBe('orientation');
+  expect(summary.lastAttempt.result).toContain('CLAXON');
+  expect(summary.lastAttempt.orientation.preparationMs).toBe(250);
 });
 
 async function synchronizedFixture(page) {
   await physicalFixture(page);
   await page.getByText('Cómo usar el control').click();
-  await page.getByLabel('Sensibilidad del claxon').selectOption('assisted');
+  await page.getByLabel('Modalidad del claxon').selectOption('standard');
   await page.locator('#gesture-debug > summary').click();
   await page.evaluate(() => {
     clearInterval(window.poseTimer);
@@ -390,11 +375,9 @@ async function synchronizedFixture(page) {
   });
   await expect(page.locator('#motion-note')).toHaveAttribute('data-shake-state', 'ready');
   await page.keyboard.down('h');
-  await setPose(page, 270, -75, 90);
-  await expect(gesture(page)).toHaveText('Claxon preparado');
 }
 
-test('Asistido recupera una ráfaga desordenada y espera neutral sin emitir direcciones accidentales', async ({ page }) => {
+test('Estándar recupera una ráfaga desordenada y espera neutral sin emitir direcciones accidentales', async ({ page }) => {
   await synchronizedFixture(page);
   const during = await page.evaluate(async () => {
     window.feedOrientation = window.feedMotion = false;
@@ -405,16 +388,15 @@ test('Asistido recupera una ráfaga desordenada y espera neutral sin emitir dire
     const onset = base + 28;
     window.motionAt(onset + 14, -6);
     window.motionAt(onset, -7); // Llega segundo, pero debe consumir primero.
-    const label = document.querySelector('#gesture').textContent;
+    const pendingCodes = document.querySelectorAll('#console-log li[data-code]').length;
     window.orientationAt(onset + 18);
     window.synchronizedShakeAt = onset;
-    window.pose.beta = -63;
+    window.pose.beta = 98;
     window.feedOrientation = window.feedMotion = true;
-    return label;
+    return pendingCodes;
   });
-  expect(during).toBe('Sincronizando sacudida');
+  expect(during).toBe(0);
   await expect(command(page)).toHaveText('CLAXON · Local');
-  await expect(gesture(page)).toHaveText('Vuelve a neutral');
   await expect(command(page)).toHaveText('DETENER · Local');
   expect(await codes(page)).toEqual([128, 0]);
   await page.getByRole('button', { name: 'Copiar última traza' }).click();
@@ -430,11 +412,12 @@ test('Asistido recupera una ráfaga desordenada y espera neutral sin emitir dire
   expect(await codes(page)).toEqual([128, 0, 2, 0]);
 });
 
-test('la pérdida persistente cancela Asistido y el resumen copia las últimas muestras y el descarte', async ({ page }) => {
+test('la pérdida persistente cancela la sacudida y el resumen copia las últimas muestras y el descarte', async ({ page }) => {
   await synchronizedFixture(page);
+  await page.evaluate(() => { window.synchronizedShakeAt = performance.now(); });
+  await expect(page.locator('#motion-note')).toHaveAttribute('data-shake-state', 'tracking');
   await page.evaluate(() => { window.feedOrientation = false; });
   await expect(page.locator('#shake-last-attempt')).toContainText('superó 120 ms');
-  await expect(gesture(page)).toHaveText('Vuelve a neutral');
   await page.getByRole('button', { name: 'Copiar resumen del intento' }).click();
   await expect(page.locator('#shake-copy-status')).toHaveText('Resumen copiado.');
   const { lastAttempt: summary } = await page.evaluate(() => JSON.parse(window.synchronizedExport));
@@ -456,17 +439,16 @@ test('liberar o pulsar DETENER vacía las aceleraciones pendientes antes de acep
     window.orientationAt(base);
     window.motionAt(base, 0);
     window.motionAt(base + 28, -7);
-    const label = document.querySelector('#gesture').textContent;
+    const pendingCodes = document.querySelectorAll('#console-log li[data-code]').length;
     dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyH' }));
     document.querySelector('#stop').click();
     window.orientationAt(base + 35);
     window.motionAt(base + 38, 5);
     window.feedOrientation = window.feedMotion = true;
-    return label;
+    return pendingCodes;
   });
-  expect(during).toBe('Sincronizando sacudida');
+  expect(during).toBe(0);
   await expect(page.locator('#state-badge')).toHaveText('Desarmado');
-  await expect(page.locator('#shake-last-attempt')).toContainText('Habilitación liberada');
   await page.keyboard.up('h');
   expect(await codes(page)).toEqual([0]);
 });
@@ -488,39 +470,40 @@ test('el resumen separa el perfil activo, el intento sin preparar y el historial
     await page.getByRole('button', { name: 'Copiar resumen del intento' }).click();
     return page.evaluate(() => JSON.parse(window.summaryExport));
   };
-  const selector = page.getByLabel('Sensibilidad del claxon');
-  const panel = page.locator('#assisted-readiness');
+  const selector = page.getByLabel('Modalidad del claxon');
+  const panel = page.locator('#orientation-horn-readiness');
+  await selector.selectOption('standard');
   await expect(panel).toBeHidden();
   await expect(page.locator('#motion-note')).toHaveAttribute('data-shake-state', 'ready');
   const y = value => page.locator('#sim-y').evaluate((input, value) => { input.value = value; }, value);
   await y(-2);
   await expect(page.locator('#motion-note')).toHaveAttribute('data-shake-state', 'resting');
-  await selector.selectOption('assisted');
+  await selector.selectOption('orientation');
   await y(0);
-  await expect(panel).toContainText('Asistido · Desarmado');
+  await expect(panel).toContainText('Orientación directa · Desarmado');
   const before = await copy();
-  expect(before.current).toMatchObject({ profile: 'Asistido', profileId: 'assisted', selectedProfile: 'assisted', held: false });
+  expect(before.current).toMatchObject({ profile: 'Orientación directa', profileId: 'orientation', selectedProfile: 'orientation', held: false });
   expect(before.activeAttempt).toBeNull();
   expect(before.lastAttempt.profile).toBe('Estándar');
   await page.keyboard.down('h');
-  await expect(panel).toContainText('Asistido · Habilitado');
+  await expect(panel).toContainText('Orientación directa · Habilitado');
   const enabled = await copy();
   expect(enabled.current.blocked).toContain('inversion');
   expect(enabled.current.state).toBe('eligible');
-  expect(enabled.activeAttempt).toMatchObject({ profile: 'Asistido', result: null });
+  expect(enabled.activeAttempt).toMatchObject({ profile: 'Orientación directa' });
   await page.keyboard.up('h');
   const ended = await copy();
   expect(ended.current.held).toBe(false);
-  expect(ended.lastAttempt).toMatchObject({ profile: 'Asistido', result: 'Habilitación liberada.' });
+  expect(ended.lastAttempt).toMatchObject({ profile: 'Orientación directa', result: 'Habilitación liberada.' });
   await selector.selectOption('standard');
   await expect(panel).toBeHidden();
 });
 
-test('Asistido conserva la calibración inclinada y la inversión sola carece de acción', async ({ page }) => {
+test('La orientación directa conserva la calibración inclinada y distingue el rumbo de la inversión', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 844 });
   await physicalFixture(page, 60);
   await page.getByText('Cómo usar el control').click();
-  await page.getByLabel('Sensibilidad del claxon').selectOption('assisted');
+  await page.getByLabel('Modalidad del claxon').selectOption('orientation');
   await page.evaluate(() => {
     clearInterval(window.poseTimer);
     window.poseTimer = setInterval(() => {
@@ -528,46 +511,49 @@ test('Asistido conserva la calibración inclinada y la inversión sola carece de
       dispatchEvent(new DeviceMotionEvent('devicemotion', { acceleration: { x: 0, y: 0, z: 0 } }));
     }, 25);
   });
-  const panel = page.locator('#assisted-readiness');
+  const panel = page.locator('#orientation-horn-readiness');
   await page.keyboard.down('h');
   await setPose(page, 334, 60, 0);
   await expect(panel).toContainText('Pendiente Inversión');
   await expect(panel).toHaveAttribute('data-state', 'eligible');
   expect(await codes(page)).toEqual([]);
   await setPose(page, 180, -60, 0);
-  await expect(gesture(page)).toHaveText('Preparando claxon');
-  await expect(panel).toContainText('Preparando claxon');
-  await expect(gesture(page)).toHaveText('Claxon preparado');
-  await expect(panel).toHaveAttribute('data-state', 'prepared');
-  await expect(panel).toContainText('Claxon preparado');
+  await expect(gesture(page)).toHaveText('Confirmando inversión');
+  await expect(panel).toContainText('Confirmando inversión');
+  await expect(gesture(page)).toHaveText('CLAXON');
+  await expect(panel).toHaveAttribute('data-state', 'return');
+  await expect(panel).toContainText('CLAXON');
   await expect(panel).toContainText(/Volante -?180.0°/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
-  await page.waitForTimeout(350);
+  await expect(command(page)).toHaveText('DETENER · Local');
   await page.keyboard.up('h');
-  expect(await codes(page)).toEqual([]);
+  expect(await codes(page)).toEqual([128, 0]);
 });
 
-test('Asistido distingue el giro continuo en ambos sentidos de una pausa deliberada a 90°', async ({ page }) => {
+test('La orientación directa distingue el giro continuo en ambos sentidos de una pausa deliberada a 90°', async ({ page }) => {
   await page.goto('./');
   await page.locator('#sim-title').click();
   await page.locator('#sim-toggle').click();
   await page.locator('#calibrate').click();
   await expect(gesture(page)).toHaveText('DETENER');
   await page.getByText('Cómo usar el control').click();
-  await page.getByLabel('Sensibilidad del claxon').selectOption('assisted');
+  await page.getByLabel('Modalidad del claxon').selectOption('orientation');
   const angle = value => page.locator('#sim-gamma').evaluate((slider, turn) => { slider.value = turn; }, value);
   await page.keyboard.down('h');
+  const expected = [];
   for (const sign of [1, -1]) {
     for (const turn of [65, 77, 83, 89, 95, 101, 117, 140, 170]) {
       await angle(turn * sign);
       await page.waitForTimeout(75);
     }
-    await expect(gesture(page)).toHaveText('Claxon preparado');
-    expect(await codes(page)).toEqual([]);
+    await expect(gesture(page)).toHaveText('CLAXON');
+    await expect(command(page)).toHaveText('DETENER · Local');
+    expected.push(128, 0);
+    expect(await codes(page)).toEqual(expected);
     await angle(90 * sign);
     await expect(gesture(page)).toHaveText('Vuelve a neutral');
     await page.waitForTimeout(275);
-    expect(await codes(page)).toEqual([]);
+    expect(await codes(page)).toEqual(expected);
     await angle(0);
     await expect(gesture(page)).toHaveText('DETENER');
   }
@@ -578,5 +564,44 @@ test('Asistido distingue el giro continuo en ambos sentidos de una pausa deliber
   await angle(90);
   await expect(command(page)).toHaveText('VELOCIDAD · Local');
   await page.keyboard.up('h');
-  expect(await codes(page)).toEqual([16, 0, 32, 0]);
+  expect(await codes(page)).toEqual([128, 0, 128, 0, 16, 0, 32, 0]);
+});
+
+test('soltar antes de confirmar cancela la inversión y Escape interrumpe un pulso directo', async ({ page }) => {
+  await physicalFixture(page);
+  await page.keyboard.down('h');
+  await setPose(page, 270, -55, 90);
+  await expect(gesture(page)).toHaveText('Gira hasta invertir el teléfono');
+  expect(await codes(page)).toEqual([]);
+  await setPose(page, 270, -75, 90);
+  await expect(gesture(page)).toHaveText('Confirmando inversión');
+  await page.keyboard.up('h');
+  await page.keyboard.down('h');
+  await expect(page.locator('#state-badge')).toHaveText('Desarmado');
+  expect(await codes(page)).toEqual([]);
+  await page.keyboard.up('h');
+  await setPose(page, 0, 90, 0);
+  await expect(gesture(page)).toHaveText('DETENER');
+  await page.keyboard.down('h');
+  await setPose(page, 180, -90, 0);
+  await page.waitForFunction(() => document.querySelector('#gesture').textContent === 'CLAXON');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#state-badge')).toHaveText('Desarmado');
+  await page.keyboard.up('h');
+  expect(await codes(page)).toEqual([128, 0]);
+});
+
+test('una lectura invertida reciente permite confirmar una postura quieta y su caducidad desarma', async ({ page }) => {
+  await physicalFixture(page);
+  await page.keyboard.down('h');
+  await page.evaluate(() => {
+    clearInterval(window.poseTimer);
+    dispatchEvent(new DeviceOrientationEvent('deviceorientation', { alpha: 180, beta: -90, gamma: 0 }));
+  });
+  await expect(gesture(page)).toHaveText('Confirmando inversión');
+  expect(await codes(page)).toEqual([]);
+  await expect(gesture(page)).toHaveText('CLAXON');
+  await expect(page.locator('#state-badge')).toHaveText('Error');
+  await page.keyboard.up('h');
+  expect(await codes(page)).toEqual([128, 0]);
 });

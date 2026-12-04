@@ -6,6 +6,23 @@ import { ShakeEngine, simulatedAcceleration, worldUp } from '../../js/shake-engi
 const flat = { alpha: 0, beta: 0, gamma: 0 };
 const upRight = { alpha: 190, beta: 90, gamma: 0 };
 const rotated = { alpha: 12, beta: 0, gamma: 90 };
+
+test('Asistido registra la habilitación aunque falten muestras y conserva el resultado por perfil', () => {
+  const engine = new ShakeEngine();
+  engine.beginAttempt(10, 'synthetic-test', 'Reposo.');
+  engine.setProfile('assisted');
+  assert.equal(engine.profileKey, 'assisted');
+  assert.equal(engine.lastSummary.profile, 'Estándar');
+  assert.equal(engine.activeSummary, null);
+  engine.beginAssistedAttempt(50, 'synthetic-test');
+  engine.describeAssistance({ blocked: ['heading'] });
+  assert.equal(engine.activeSummary.profile, 'Asistido');
+  assert.equal(engine.activeSummary.samples, 0);
+  assert.equal(engine.activeSummary.result, null);
+  engine.interrupt('Habilitación liberada.');
+  assert.equal(engine.lastSummary.profile, 'Asistido');
+  assert.deepEqual(engine.lastSummary.preparation.blocked, ['heading']);
+});
 const fixture = (options = {}) => {
   const engine = new ShakeEngine();
   if (options.profile) engine.setProfile(options.profile);

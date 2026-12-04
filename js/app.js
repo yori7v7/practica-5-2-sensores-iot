@@ -4,7 +4,7 @@ import { deviceRotation, relativePose, screenTurn, simulatedAngles, simulatorCon
 import { SensorManager, portraitScreen, screenReference } from './sensor-manager.js';
 import { ShakeEngine, simulatedAcceleration, validShakeAcceleration, worldUp } from './shake-engine.js';
 import { ShakeSynchronizer } from './shake-sync.js';
-import { AssistedHorn } from './assisted-horn.js';
+import { AssistedHorn, assistedUprightLimit, preparationPosture } from './assisted-horn.js';
 import { arbitrate, CommandController, localAdapter } from './command-controller.js';
 import { byId, bindHeld, ControlView } from './ui.js';
 import { bindPortraitLock } from './portrait-lock.js';
@@ -76,19 +76,92 @@ function assistedNeutral() {
     Math.abs(orientation.wheel.angle) <= ASSISTED_HORN.poseLimit;
 }
 
+function verticalDeviation(sample) {
+  const up = worldUp(sample);
+  return up ? Math.acos(Math.max(-1, Math.min(1, up.y))) * 180 / Math.PI : null;
+}
+
+function assistedReading(sample) {
+  const { pose, relative, wheel } = orientation ?? {};
+  const vertical = verticalDeviation(sample);
+  const neutralVertical = verticalDeviation(orientationEngine.neutral);
+  const verticalLimit = assistedUprightLimit(neutralVertical);
+  // Retira el rumbo mundial para medir solo el giro tipo volante durante la preparación.
+  const withoutHeading = pose && sample && { ...sample, alpha: (sample.alpha + pose.heading + 360) % 360 };
+  const assistedWheel = withoutHeading ? screenTurn(deviceRotation(withoutHeading), orientationEngine.neutralRotation).angle : null;
+  return {
+    at: sample?.at, heading: relative?.heading ?? null, rawHeading: pose?.heading ?? null,
+    tilt: pose ? Math.hypot(pose.forward, pose.right) : null, wheel: assistedWheel, rawWheel: wheel?.angle ?? null,
+    vertical, neutralVertical, verticalLimit,
+    upright: vertical !== null && verticalLimit !== null && vertical <= verticalLimit + 1e-9,
+  };
+}
+
+const assistedAccelerationReady = now => shakeResult.state === 'ready' && now - shakeEngine.lastAt <= CONFIG.shakeMaxGapMs;
+
+function assistedPhase() {
+  if (shakePulse?.assisted) return 'Sacudida asistida';
+  if (assistedHorn.state === 'preparing') return 'Preparando claxon';
+  if (assistedHorn.state === 'return') return 'Vuelve a neutral';
+  if (assistedHorn.state === 'prepared') {
+    if (shakeSync.pending) return 'Sincronizando sacudida';
+    return trackingShake() ? 'Reconociendo sacudida' : 'Claxon preparado';
+  }
+  return 'En espera de preparación';
+}
+
+function currentShakeStatus(now) {
+  const status = { profile: shakeEngine.profile.label, profileId: shakeEngine.profileKey,
+    selectedProfile: byId('shake-sensitivity').value, held: controls.held, accelerometer: shakeResult.state,
+    synchronization: shakeSync.diagnostics.state ?? null, pending: shakeSync.pending };
+  if (!shakeEngine.profile.assisted) return status;
+  const reading = assistedReading(lastSample);
+  const posture = preparationPosture(reading);
+  const preparationMs = Math.floor(assistedHorn.preparationMs);
+  const conditions = [
+    { id: 'orientation', label: 'Orientación calibrada y reciente', met: Boolean(orientationEngine.neutral && orientation?.pose && fresh(now) && !recoveringScreen) },
+    { id: 'enabled', label: 'Habilitación mantenida', met: controls.held },
+    { id: 'neutral', label: 'Partir de neutral', met: assistedHorn.state !== 'idle' || assistedNeutral() },
+    { id: 'heading', label: 'Rumbo 20–35° a la derecha', met: posture.heading },
+    { id: 'tilt', label: 'Inclinación ≤10°', met: posture.tilt },
+    { id: 'wheel', label: 'Volante ≤10°', met: posture.wheel },
+    { id: 'upright', label: reading.neutralVertical > ASSISTED_HORN.maxNeutralDeviation + 1e-9
+      ? 'Calibrar más erguido (neutral ≤35°)' : 'Vertical física dentro del límite', met: posture.upright },
+    { id: 'accelerometer', label: 'Acelerómetro listo', met: assistedAccelerationReady(now) },
+    { id: 'stability', label: 'Postura estable 250 ms', met: preparationMs >= ASSISTED_HORN.stabilityMs },
+  ];
+  const { at, upright, ...pose } = reading;
+  const blocked = !['prepared', 'return'].includes(assistedHorn.state)
+    ? conditions.filter(condition => !condition.met).map(condition => condition.id) : [];
+  const outcome = assistedHorn.state === 'return' && !shakeEngine.observation && shakeEngine.lastAttempt?.profile === status.profile
+    ? shakeEngine.lastAttempt.reason : null;
+  return { ...status, phase: assistedPhase(), state: assistedHorn.state, pose, preparationMs, conditions, blocked, outcome };
+}
+
+function renderAssistance(now) {
+  const status = currentShakeStatus(now);
+  shakeEngine.describeAssistance(status);
+  view.assistance(status);
+}
+
 function updateAssistance(sample, now) {
   if (!shakeEngine.profile.assisted || !controls.held || recoveringScreen || !orientation?.pose) return;
-  const { pose, wheel } = orientation;
   const previous = assistedHorn.state;
-  assistedHorn.update({ at: sample.at, heading: pose.heading, tilt: Math.hypot(pose.forward, pose.right), wheel: wheel.angle,
-    upright: worldUp(sample).y >= Math.cos(ASSISTED_HORN.uprightLimit * Math.PI / 180) },
-  { ready: shakeResult.state === 'ready' && now - shakeEngine.lastAt <= CONFIG.shakeMaxGapMs,
+  assistedHorn.update(assistedReading(sample),
+  { ready: assistedAccelerationReady(now),
     neutral: assistedNeutral(), returning: !shakePulse && !trackingShake() });
+  if (previous === 'eligible' && assistedHorn.state === 'preparing') {
+    shakeEngine.beginAssistedAttempt(sample.at, simulation ? 'simulator' : 'device-events');
+  }
   if (assistedHorn.state === 'prepared' && previous !== 'prepared') {
     // Tras 250 ms sin inclinación ni volante, libera el enclavamiento discreto anterior.
     controls.update({ kind: 'neutral', code: STOP }, now);
   } else if (previous === 'preparing' && assistedHorn.state === 'return') {
-    const reason = 'La postura salió del rango de preparación.';
+    const status = currentShakeStatus(now);
+    const failed = status.conditions.filter(condition =>
+      ['heading', 'tilt', 'wheel', 'upright'].includes(condition.id) && !condition.met).map(condition => condition.label);
+    const reason = 'La postura salió del rango de preparación. Condiciones pendientes: ' + failed.join(', ') + '.';
+    shakeEngine.describeAssistance(status);
     shakeEngine.interrupt(reason, cancelShakeSync(reason, now));
   }
 }
@@ -110,10 +183,7 @@ function intentAt(now) {
   if (recoveringScreen) return { kind: 'suspended', code: null };
   if (shakePulse?.assisted) return { kind: 'shake', code: shakePulse.code, assisted: true };
   if (assistedHorn.suspended) {
-    const prepared = shakeSync.pending ? 'Sincronizando sacudida' : trackingShake() ? 'Reconociendo sacudida' : 'Claxon preparado';
-    const reasons = { preparing: 'Preparando claxon', prepared,
-      return: 'Vuelve a neutral' };
-    return { kind: 'suspended', code: null, reason: reasons[assistedHorn.state] };
+    return { kind: 'suspended', code: null, reason: assistedPhase() };
   }
   const directions = [...pressedDirections];
   if (directions.length > 1 || (pulse && directions.length) ||
@@ -149,26 +219,28 @@ function evaluate(now = clock()) {
       neutralSince = null;
       const sync = cancelShakeSync('Control desarmado.', now);
       if (shakeResult.state === 'tracking') shakeResult = shakeEngine.invalidate('Control desarmado.', sync);
-      if (assistedHorn.suspended) shakeEngine.interrupt('Control desarmado.', sync);
+      if (shakeEngine.profile.assisted) shakeEngine.interrupt('Control desarmado.', sync);
       assistedHorn.reset();
       view.hint(intent.kind === 'conflict' ? 'Conflicto. Vuelve a neutral y habilita de nuevo.'
         : 'Control desarmado. Vuelve a neutral para habilitar.');
     }
   }
   view.intent(intent, controls.active);
+  renderAssistance(now);
   view.diagnostics(orientation, shakeResult, intent, controls.pending?.code, shakeEngine.diagnostics, shakeSync.diagnostics);
 }
 
 function disarm(reason, options) {
   const wasHeld = controls.held;
   const hadCommand = controls.active !== null;
+  if (shakeEngine.profile.assisted) shakeEngine.describeAssistance(currentShakeStatus(clock()));
   hold = null;
   screenNeutralSince = null;
   pulse = null;
   shakePulse = simShake = null;
   neutralSince = null;
   const sync = cancelShakeSync(reason, clock());
-  if (assistedHorn.suspended && shakeEngine.profile.assisted) shakeEngine.interrupt(reason, sync);
+  if (shakeEngine.profile.assisted) shakeEngine.interrupt(reason, sync);
   assistedHorn.reset();
   if (shakeResult.state === 'tracking') {
     shakeEngine.interrupt(reason, sync);
@@ -180,6 +252,7 @@ function disarm(reason, options) {
   if (wasHeld && !hadCommand && !options?.force) view.log(reason);
   if (wasHeld) view.hint(reason + ' Vuelve a neutral para habilitar.');
   view.intent(intentAt(clock()), null);
+  renderAssistance(clock());
 }
 
 function clearOrientation(barrier = clock()) {
@@ -199,6 +272,7 @@ function clearOrientation(barrier = clock()) {
   orientation = lastSample = null;
   view.orientation(null, null, null);
   byId('calibrate').disabled = true;
+  renderAssistance(clock());
 }
 
 const physicalShakeFrame = () => JSON.stringify({ screen: screenReference(window), absolute: sensors.absolute });
@@ -451,6 +525,7 @@ function startHold(source) {
   const now = clock();
   if (shakeEngine.profile.assisted && !assistedNeutral()) {
     view.hint('Vuelve a la inclinación y al rumbo neutrales para habilitar.');
+    renderAssistance(now);
     return;
   }
   if (!controls.start(intentAt(now), now)) {
@@ -458,7 +533,11 @@ function startHold(source) {
     return;
   }
   hold = source;
-  if (shakeEngine.profile.assisted) updateAssistance(lastSample, now);
+  if (shakeEngine.profile.assisted) {
+    shakeEngine.beginAssistedAttempt(now, simulation ? 'simulator' : 'device-events');
+    updateAssistance(lastSample, now);
+    renderAssistance(now);
+  }
   view.hint('Habilitación mantenida. Suelta para desarmar.');
 }
 
@@ -535,6 +614,7 @@ byId('calibrate').addEventListener('click', () => {
   view.intent(orientation, null);
   byId('calibrate').disabled = true;
   view.hint('Mantén estable el teléfono para fijar el neutral.');
+  renderAssistance(clock());
 });
 
 byId('sim-toggle').addEventListener('click', () => switchSource(!simulation));
@@ -545,10 +625,17 @@ byId('sim-neutral').addEventListener('click', () => {
   const values = simulatorControls(orientationEngine.neutral, true);
   for (const [axis, input] of Object.entries(simInputs)) input.value = values[axis] ?? 0;
 });
-byId('shake-sensitivity').addEventListener('change', event => {
+const shakeSelector = byId('shake-sensitivity');
+shakeSelector.value = shakeEngine.profileKey;
+shakeSelector.addEventListener('change', () => {
   const reason = 'Cambió la sensibilidad del claxon.';
-  const result = shakeEngine.setProfile(event.target.value, cancelShakeSync(reason, clock()));
+  const requested = shakeSelector.value;
+  shakeSelector.value = shakeEngine.profileKey;
+  if (requested === shakeEngine.profileKey) return;
+  shakeEngine.describeAssistance(currentShakeStatus(clock()));
+  const result = shakeEngine.setProfile(requested, cancelShakeSync(reason, clock()));
   if (!result) return;
+  shakeSelector.value = shakeEngine.profileKey;
   shakeResult = result;
   disarm(reason);
   document.querySelector('[data-shake="up"]').textContent = shakeEngine.profile.assisted
@@ -558,7 +645,9 @@ byId('shake-sensitivity').addEventListener('change', event => {
   evaluate();
 });
 async function copyShakeTrace(compact) {
-  const trace = compact ? shakeEngine.lastSummary : shakeEngine.lastTrace;
+  const current = currentShakeStatus(clock());
+  const trace = compact ? { current, activeAttempt: shakeEngine.activeSummary, lastAttempt: shakeEngine.lastSummary }
+    : shakeEngine.lastTrace;
   const feedback = byId('shake-copy-status');
   const fallback = byId('shake-trace-text');
   if (!trace) {

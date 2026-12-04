@@ -228,3 +228,22 @@ El diagnóstico muestra estado y tamaño del búfer, tiempos de ambos sensores, 
 | Playwright en Chrome 158.0.8127.107 con un proceso | 45 | 0 | 0 |
 
 Se ejecutaron las 101 pruebas anteriores y 10 regresiones nuevas. Las señales sintéticas comprobaron recuperación de entregas fuera de orden con cadencia de 13–19 ms, rechazo al vencer la espera, cancelación de la cola, aislamiento del motor direccional, retorno a neutral y copia del resumen terminal. El nuevo sincronizador sigue pendiente de comprobar con una sacudida física del POCO F3.
+
+## Octava validación y diagnóstico de preparación
+
+En `52da9f4`, el usuario reportó que el rumbo visible llegó al rango 20–35° sin mostrar la preparación y que el resumen copiado decía Estándar al seleccionar Asistido. El código confirma que el resumen leía el historial, que el primer intento solo se abría al preparar y que la preparación evaluaba el rumbo instantáneo mientras la brújula mostraba el filtrado. No hay evidencia de que el selector aplicara un perfil incorrecto ni del criterio que bloqueó el intento físico.
+
+El indicador aparece junto a la habilitación solo con Asistido. Expone perfil real, estado de habilitación, rumbo filtrado y usado, rumbo instantáneo, inclinación combinada, volante, vertical física, acelerómetro, sincronización, tiempo de preparación y condiciones pendientes. La preparación usa el rumbo filtrado de la brújula. Mide el volante restante después de retirar el giro mundial en este único control. Así, un giro de brújula con el teléfono inclinado dentro de un neutral permitido no cuenta como un volante durante la preparación. El motor de orientación y los demás controles conservan sus cálculos.
+
+Un neutral sintético a 30° de la vertical se calibra correctamente, aunque el antiguo límite absoluto de 25° impedía preparar manteniendo esa misma postura. Asistido conserva 25° si el neutral está dentro de ese límite. Para un neutral entre 25° y 35° usa el ángulo calibrado más 2°, con máximo absoluto de 35°. Si el neutral supera 35°, el indicador pide calibrar más erguido. El límite de inclinación combinada y volante de 10°, el rango de rumbo de 20–35° y la estabilidad de 250 ms se conservan.
+
+El resumen distingue `current`, `activeAttempt` y `lastAttempt`. El intento asistido comienza con la habilitación efectiva y puede cerrarse sin una sola muestra. El estado actual se puede copiar aun sin intento. El registro histórico conserva el perfil con el que se creó y la última traza guardada sigue disponible por separado.
+
+La sacudida tridimensional en cualquier dirección es viable como ensayo posterior al estado preparado. Requeriría estimar un eje del impulso, proyectar sobre ese eje y verificar que el frenado apunte en sentido opuesto con la evidencia temporal existente. La magnitud tridimensional por sí sola pierde el signo. Sería necesario ensayar falsos positivos durante giros y recuperación a neutral. Esta revisión conserva la proyección vertical, los perfiles y el sincronizador. El giro físico de 180° queda fuera de esta revisión por su posible solapamiento con el volante.
+
+| Suite final | Aprobadas | Fallidas | Omitidas |
+| --- | ---: | ---: | ---: |
+| Node 24.22.0 | 68 | 0 | 0 |
+| Playwright en Chrome 158.0.8127.107 con un proceso | 47 | 0 | 0 |
+
+Se ejecutaron las 111 pruebas anteriores y cuatro regresiones nuevas. Se comprobó el historial de Estándar con Asistido activo, el registro desde habilitación aunque no haya preparación, el bloqueo a 40°, la preparación sintética a 30° y la coincidencia del indicador con el estado interno en pantalla de 320 px. La causa concreta del bloqueo reportado y el desempeño de esta versión quedan pendientes de comprobar con sensores físicos en el POCO F3.

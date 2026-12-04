@@ -1,5 +1,22 @@
 import { ASSISTED_HORN, CONFIG } from './config.js';
 
+export function assistedUprightLimit(neutralDeviation) {
+  const { uprightLimit, maxNeutralDeviation, neutralMargin } = ASSISTED_HORN;
+  if (!Number.isFinite(neutralDeviation) || neutralDeviation > maxNeutralDeviation + 1e-9) return null;
+  if (neutralDeviation <= uprightLimit + 1e-9) return uprightLimit;
+  return Math.min(maxNeutralDeviation, neutralDeviation + neutralMargin);
+}
+
+export function preparationPosture({ heading, tilt, wheel, upright }) {
+  const { headingMin, headingMax, poseLimit } = ASSISTED_HORN;
+  return {
+    heading: Number.isFinite(heading) && heading >= headingMin && heading <= headingMax,
+    tilt: Number.isFinite(tilt) && tilt <= poseLimit,
+    wheel: Number.isFinite(wheel) && Math.abs(wheel) <= poseLimit,
+    upright: upright === true,
+  };
+}
+
 export class AssistedHorn {
   constructor() {
     this.reset();
@@ -16,6 +33,11 @@ export class AssistedHorn {
     return ['preparing', 'prepared', 'return'].includes(this.state);
   }
 
+  get preparationMs() {
+    if (this.since === null || !['preparing', 'prepared'].includes(this.state)) return 0;
+    return (this.preparedAt ?? this.lastAt) - this.since;
+  }
+
   finish() {
     this.state = 'return';
     this.since = null;
@@ -25,8 +47,9 @@ export class AssistedHorn {
     return this.state === 'prepared' && now - this.preparedAt > ASSISTED_HORN.readyMs;
   }
 
-  update({ at, heading, tilt, wheel, upright }, { ready, neutral, returning }) {
-    const { headingMin, headingMax, poseLimit, stabilityMs } = ASSISTED_HORN;
+  update(reading, { ready, neutral, returning }) {
+    const { at } = reading;
+    const { stabilityMs } = ASSISTED_HORN;
     const before = this.state;
     if (this.lastAt !== null && at - this.lastAt > CONFIG.shakeMaxSkewMs) this.since = null;
     this.lastAt = at;
@@ -37,8 +60,7 @@ export class AssistedHorn {
       if (this.since !== null && at - this.since >= stabilityMs) this.state = 'eligible';
       return;
     }
-    const inPosition = upright && heading >= headingMin && heading <= headingMax &&
-      tilt <= poseLimit && Math.abs(wheel) <= poseLimit;
+    const inPosition = Object.values(preparationPosture(reading)).every(Boolean);
     if (this.state === 'eligible' && inPosition) {
       this.state = 'preparing';
       this.since = at;

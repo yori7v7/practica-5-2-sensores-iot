@@ -5,7 +5,7 @@ const gesture = page => page.locator('#gesture');
 const codes = page => page.locator('#console-log li[data-code]')
   .evaluateAll(rows => rows.map(row => Number(row.dataset.code)));
 
-async function physicalFixture(page) {
+async function physicalFixture(page, initialBeta = 90) {
   await page.addInitScript(() => {
     Object.defineProperty(screen.orientation, 'type', { value: 'portrait-primary' });
     for (const type of ['deviceorientation', 'devicemotion']) {
@@ -14,10 +14,10 @@ async function physicalFixture(page) {
   });
   await page.goto('./');
   await page.getByRole('button', { name: 'Activar sensores' }).click();
-  await page.evaluate(() => {
-    window.pose = { alpha: 0, beta: 90, gamma: 0 };
+  await page.evaluate(beta => {
+    window.pose = { alpha: 0, beta, gamma: 0 };
     window.poseTimer = setInterval(() => dispatchEvent(new DeviceOrientationEvent('deviceorientation', window.pose)), 50);
-  });
+  }, initialBeta);
   await page.getByRole('button', { name: 'Calibrar' }).click();
   await expect(gesture(page)).toHaveText('DETENER');
 }
@@ -344,7 +344,7 @@ test('Asistido conserva la traza local con orientación emparejada y permite cop
   const trace = JSON.parse(await page.getByLabel('Última traza para copiar').inputValue());
   expect(trace.profile).toBe('Asistido');
   expect(trace.result).toContain('CLAXON');
-  expect(trace.samples[0].tMs).toBe(0);
+  expect(trace.samples[0].tMs).toBeGreaterThanOrEqual(0);
   expect(trace.samples.some(row => row.preparation === 'preparing')).toBe(true);
   expect(trace.samples.some(row => row.phase === 'impulse' && row.vertical < -2.5 && row.lateral >= 6)).toBe(true);
   expect(trace.samples.some(row => row.phase === 'braking' && row.vertical > 1.5)).toBe(true);
@@ -433,7 +433,7 @@ test('la pérdida persistente cancela Asistido y el resumen copia las últimas m
   await expect(gesture(page)).toHaveText('Vuelve a neutral');
   await page.getByRole('button', { name: 'Copiar resumen del intento' }).click();
   await expect(page.locator('#shake-copy-status')).toHaveText('Resumen copiado.');
-  const summary = await page.evaluate(() => JSON.parse(window.synchronizedExport));
+  const { lastAttempt: summary } = await page.evaluate(() => JSON.parse(window.synchronizedExport));
   expect(summary.result).toMatch(/superó 120 ms/);
   expect(summary.synchronization.state).toBe('discarded');
   expect(summary.synchronization.ageMs).toBeGreaterThan(120);
@@ -465,4 +465,86 @@ test('liberar o pulsar DETENER vacía las aceleraciones pendientes antes de acep
   await expect(page.locator('#shake-last-attempt')).toContainText('Habilitación liberada');
   await page.keyboard.up('h');
   expect(await codes(page)).toEqual([0]);
+});
+
+test('el resumen separa el perfil activo, el intento sin preparar y el historial de otro perfil', async ({ page }) => {
+  await page.goto('./');
+  await page.locator('#sim-title').click();
+  await page.locator('#sim-toggle').click();
+  await page.locator('#calibrate').click();
+  await expect(gesture(page)).toHaveText('DETENER');
+  await page.getByText('Cómo usar el control').click();
+  await page.locator('#gesture-debug > summary').click();
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      writeText: async text => { window.summaryExport = text; },
+    } });
+  });
+  const copy = async () => {
+    await page.getByRole('button', { name: 'Copiar resumen del intento' }).click();
+    return page.evaluate(() => JSON.parse(window.summaryExport));
+  };
+  const selector = page.getByLabel('Sensibilidad del claxon');
+  const panel = page.locator('#assisted-readiness');
+  await expect(panel).toBeHidden();
+  await expect(page.locator('#motion-note')).toHaveAttribute('data-shake-state', 'ready');
+  const y = value => page.locator('#sim-y').evaluate((input, value) => { input.value = value; }, value);
+  await y(-2);
+  await expect(page.locator('#motion-note')).toHaveAttribute('data-shake-state', 'resting');
+  await selector.selectOption('assisted');
+  await y(0);
+  await expect(panel).toContainText('Asistido · Desarmado');
+  const before = await copy();
+  expect(before.current).toMatchObject({ profile: 'Asistido', profileId: 'assisted', selectedProfile: 'assisted', held: false });
+  expect(before.activeAttempt).toBeNull();
+  expect(before.lastAttempt.profile).toBe('Estándar');
+  await page.keyboard.down('h');
+  await expect(panel).toContainText('Asistido · Habilitado');
+  const enabled = await copy();
+  expect(enabled.current.blocked).toContain('heading');
+  expect(enabled.current.state).toBe('eligible');
+  expect(enabled.activeAttempt).toMatchObject({ profile: 'Asistido', result: null });
+  await page.keyboard.up('h');
+  const ended = await copy();
+  expect(ended.current.held).toBe(false);
+  expect(ended.lastAttempt).toMatchObject({ profile: 'Asistido', result: 'Habilitación liberada.' });
+  await selector.selectOption('standard');
+  await expect(panel).toBeHidden();
+});
+
+test('Asistido explica el bloqueo vertical y prepara tras calibrar un neutral válido a 30°', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 });
+  await physicalFixture(page, 50);
+  await page.getByText('Cómo usar el control').click();
+  await page.getByLabel('Sensibilidad del claxon').selectOption('assisted');
+  await page.evaluate(() => {
+    clearInterval(window.poseTimer);
+    window.poseTimer = setInterval(() => {
+      dispatchEvent(new DeviceOrientationEvent('deviceorientation', window.pose));
+      dispatchEvent(new DeviceMotionEvent('devicemotion', { acceleration: { x: 0, y: 0, z: 0 } }));
+    }, 25);
+  });
+  const panel = page.locator('#assisted-readiness');
+  await page.keyboard.down('h');
+  await setPose(page, 334, 50, 0);
+  await expect(panel).toContainText('Rumbo filtrado/usado 26.0°');
+  await expect(panel).toContainText('Calibrar más erguido');
+  await expect(panel).toHaveAttribute('data-state', 'eligible');
+  expect(await codes(page)).toEqual([]);
+  await page.keyboard.up('h');
+  await setPose(page, 0, 60, 0);
+  await page.locator('#calibrate').click();
+  await expect(gesture(page)).toHaveText('DETENER');
+  await expect(panel).toContainText('neutral 30.0°, límite 32.0°');
+  await page.keyboard.down('h');
+  await setPose(page, 334, 60, 0);
+  await expect(gesture(page)).toHaveText('Preparando claxon');
+  await expect(panel).toContainText('Preparando claxon');
+  await expect(gesture(page)).toHaveText('Claxon preparado');
+  await expect(panel).toHaveAttribute('data-state', 'prepared');
+  await expect(panel).toContainText('Claxon preparado');
+  await expect(panel).toContainText('Volante 0.0°');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await page.keyboard.up('h');
+  expect(await codes(page)).toEqual([]);
 });

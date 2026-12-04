@@ -44,6 +44,7 @@ export function worldUp(orientation) {
 export class ShakeEngine {
   constructor(config = CONFIG) {
     this.config = config;
+    this.profileKey = 'standard';
     this.profile = SHAKE_PROFILES.standard;
     this.lastAttempt = null;
     this.reset();
@@ -59,6 +60,7 @@ export class ShakeEngine {
     if (!Object.hasOwn(SHAKE_PROFILES, key)) return null;
     const profile = SHAKE_PROFILES[key];
     if (profile === this.profile) return null;
+    this.profileKey = key;
     this.profile = profile;
     return this.invalidate('Cambió la sensibilidad del claxon.', sync);
   }
@@ -76,7 +78,14 @@ export class ShakeEngine {
   }
 
   get lastSummary() {
-    const attempt = this.lastAttempt;
+    return this.summarize(this.lastAttempt);
+  }
+
+  get activeSummary() {
+    return this.summarize(this.observation, true);
+  }
+
+  summarize(attempt, active = false) {
     if (!attempt) return null;
     const { profile, source, reason, omitted, synchronization, recent, samples } = attempt;
     const round = value => Number.isFinite(value) ? Math.round(value * 100) / 100 : value;
@@ -84,7 +93,16 @@ export class ShakeEngine {
       vertical: round(row.vertical), lateral: round(row.lateral), phase: row.phase, candidate: row.candidate,
       heading: round(row.relative?.heading ?? null), reason: row.reason, sync: row.synchronization &&
         Object.fromEntries(Object.entries(row.synchronization).map(([key, value]) => [key, round(value)])) }));
-    return { profile, source, result: reason, samples: samples.length, omitted, synchronization, recent: relevant };
+    return { profile, source, result: active ? null : reason, samples: samples.length, omitted, synchronization,
+      preparation: attempt.preparation ?? null, recent: relevant };
+  }
+
+  beginAssistedAttempt(at, source) {
+    if (this.profile.assisted && !this.observation) this.beginAttempt(at, source, 'Intento asistido desde habilitación.');
+  }
+
+  describeAssistance(status) {
+    if (this.profile.assisted && this.observation) this.observation.preparation = status;
   }
 
   invalidate(reason = 'Aceleración no disponible.', sync) {
@@ -179,7 +197,7 @@ export class ShakeEngine {
     const result = this.detect(sample, orientation, now, context);
     const completed = this.lastAttempt !== previousAttempt ? this.lastAttempt : null;
     const attempt = this.observation ?? completed;
-    if (!attempt) return result;
+    if (!attempt || (Number.isFinite(at) && at < attempt.at)) return result;
     const t = (Number.isFinite(at) ? at : now) - attempt.at;
     const candidate = this.candidate ?? previousCandidate;
     const direction = result.event?.direction ?? result.direction ?? (candidate ? (candidate.sign < 0 ? 'down' : 'up') : null);

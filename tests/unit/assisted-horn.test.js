@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { AssistedHorn } from '../../js/assisted-horn.js';
+import { AssistedHorn, assistedUprightLimit, preparationPosture } from '../../js/assisted-horn.js';
 
 const pose = (at, heading, extra = {}) => ({ at, heading, tilt: 0, wheel: 0, upright: true, ...extra });
 const mode = (extra = {}) => ({ neutral: false, ready: true, returning: true, ...extra });
@@ -38,4 +38,14 @@ test('un hueco reinicia la estabilidad y neutral debe mantenerse después del pu
   assert.equal(gate.state, 'return');
   gate.update(pose(950, 0), mode({ neutral: true }));
   assert.equal(gate.state, 'eligible');
+});
+
+test('el límite vertical conserva 25° o concede margen a neutrales erguidos sin superar 35°', () => {
+  assert.equal(assistedUprightLimit(null), null);
+  assert.equal(assistedUprightLimit(23), 25);
+  assert.equal(assistedUprightLimit(30), 32);
+  assert.equal(assistedUprightLimit(34), 35);
+  assert.equal(assistedUprightLimit(36), null);
+  assert.deepEqual(preparationPosture({ heading: null, tilt: null, wheel: null, upright: false }),
+    { heading: false, tilt: false, wheel: false, upright: false });
 });

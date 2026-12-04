@@ -16,6 +16,10 @@ const sensorLabels = {
   paused: 'En pausa', resuming: 'En espera',
 };
 const stateLabels = { DESARMADO: 'Desarmado', ARMADO: 'Armado', LOCAL: 'Simulando', ERROR: 'Error' };
+const syncLabels = { exact: 'exacta', previous: 'previa', interpolated: 'interpolada', pending: 'en espera',
+  discarded: 'descartada', cancelled: 'cancelada' };
+const shakeLabels = { unavailable: 'no disponible', gravity: 'validando gravedad', resting: 'esperando reposo',
+  ready: 'listo', tracking: 'impulso y frenado', cooldown: 'en pausa' };
 
 export class ControlView {
   constructor() {
@@ -126,17 +130,33 @@ export class ControlView {
     write(output, `Volante ${fixed(wheel?.angle)}° · Desviación ${fixed(wheel?.swing)}° · Rumbo ${fixed(relative?.heading)}° · ` +
       `Inclinación frontal ${fixed(relative?.forward)}° · Lateral ${fixed(relative?.right)}° · ` +
       `Vertical ${fixed(shake.vertical)} m/s² · Lateral ${fixed(lateral)} m/s² · Intervalo de aceleración ${fixed(gapMs)} ms · ` +
-      `Perfil ${profile} · Candidato ${candidate} · Detector ${shake.state} · Motivo ${reason} · Último rechazo ${rejection ?? '—'}`);
+      `Perfil activo ${profile} · Candidato ${candidate} · Detector ${shake.state} · Motivo ${reason} · Último rechazo ${rejection ?? '—'}`);
     write(byId('shake-last-attempt'), attempt
-      ? `Último intento (${attempt.profile}) · Vertical mín. ${fixed(attempt.verticalMin, 2)} / máx. ${fixed(attempt.verticalMax, 2)} m/s² · ` +
+      ? `Historial · Último intento guardado (${attempt.profile}) · Vertical mín. ${fixed(attempt.verticalMin, 2)} / máx. ${fixed(attempt.verticalMax, 2)} m/s² · ` +
         `Lateral máx. ${fixed(attempt.lateralMax, 2)} m/s² · Intervalo ${fixed(attempt.gapMin)}–${fixed(attempt.gapMax || null)} ms · ${attempt.reason}`
       : 'El último intento se mostrará aquí al terminar.');
-    const states = { exact: 'exacta', previous: 'previa', interpolated: 'interpolada', pending: 'en espera',
-      discarded: 'descartada', cancelled: 'cancelada' };
-    write(byId('shake-sync-status'), `Sincronización ${states[sync.state] ?? 'sin muestras'} · Pendientes ${sync.pending} · ` +
+    write(byId('shake-sync-status'), `Sincronización ${syncLabels[sync.state] ?? 'sin muestras'} · Pendientes ${sync.pending} · ` +
       `Orientaciones ${sync.buffered} · Recuperadas con espera ${sync.delayed} · Descartes ${sync.discarded} · ` +
       `Aceleración ${fixed(sync.motionAt)} ms · Orientación previa ${fixed(sync.beforeAt)} ms · ` +
       `Posterior ${fixed(sync.afterAt)} ms · Edad previa ${fixed(sync.ageMs)} ms · ${sync.reason ?? '—'}`);
+  }
+
+  assistance(status) {
+    const panel = byId('assisted-readiness');
+    panel.hidden = status.profileId !== 'assisted';
+    if (panel.hidden) return;
+    panel.dataset.state = status.state;
+    const { pose, conditions } = status;
+    write(byId('assisted-phase'), `${status.profile} · ${status.held ? 'Habilitado' : 'Desarmado'} · ${status.phase}` +
+      (status.outcome ? ` · ${status.outcome}` : ''));
+    write(byId('assisted-pose'), `Rumbo filtrado/usado ${fixed(pose.heading)}° · Instantáneo ${fixed(pose.rawHeading)}° · ` +
+      `Inclinación ${fixed(pose.tilt)}° · Volante ${fixed(pose.wheel)}° · Vertical física ${fixed(pose.vertical)}° ` +
+      `(neutral ${fixed(pose.neutralVertical)}°, límite ${fixed(pose.verticalLimit)}°) · ` +
+      `Acelerómetro ${shakeLabels[status.accelerometer]} · Sincronización ${syncLabels[status.synchronization] ?? 'sin muestras'}` +
+      ` (${status.pending} pendientes) · Preparación ${status.preparationMs}/250 ms`);
+    const fulfilled = conditions.filter(condition => condition.met).map(condition => condition.label);
+    const unmet = conditions.filter(condition => !condition.met).map(condition => condition.label);
+    write(byId('assisted-conditions'), `Para preparar · Cumple ${fulfilled.join(', ') || '—'} · Pendiente ${unmet.join(', ') || '—'}`);
   }
 
   intent(intent, active) {

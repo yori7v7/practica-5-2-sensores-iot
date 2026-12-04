@@ -119,6 +119,11 @@
           </button>
         </div>
         <p class="control-help" id="control-help">Mantén el botón o <kbd>H</kbd> con el teléfono neutral. <kbd>Esc</kbd> detiene.</p>
+        <section id="assisted-readiness" class="mx-3 mt-2 p-2 border border-secondary rounded small" aria-label="Preparación del claxon" hidden>
+          <p id="assisted-phase" class="mb-1 fw-semibold" role="status"></p>
+          <p id="assisted-pose" class="mb-1"></p>
+          <p id="assisted-conditions" class="mb-0"></p>
+        </section>
 
         <div class="direction-pad" id="direction-pad" role="group" aria-label="Ocho direcciones y parada">
           <button type="button" class="btn dpad-key" data-direction="5" aria-label="Avanzar a la izquierda">↖</button>
@@ -212,7 +217,7 @@
         <p id="shake-last-attempt">El último intento se mostrará aquí al terminar.</p>
         <p id="shake-sync-status"></p>
         <button type="button" id="copy-shake-summary" class="btn btn-panel">Copiar resumen del intento</button>
-        <button type="button" id="copy-shake-trace" class="btn btn-panel">Copiar última traza</button>
+        <button type="button" id="copy-shake-trace" class="btn btn-panel">Copiar última traza guardada</button>
         <p id="shake-copy-status" class="mt-2 mb-0" role="status"></p>
         <textarea id="shake-trace-text" class="w-100 bg-dark text-light" rows="6" readonly hidden aria-label="Última traza para copiar"></textarea>
       </details>

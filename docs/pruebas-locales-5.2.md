@@ -1,5 +1,7 @@
 # Verificación local de la Actividad 5.2
 
+Esta bitácora conserva los resultados históricos de cada revisión. El cierre de la integración se registra al final.
+
 ## Fase 2
 
 **2 de diciembre de 2026** · Windows · Node 24.22.0 · npm 11.19.1 · Playwright 1.65.2 · Chrome 158.0.8127.107 · commit `28d2dae`.
@@ -297,3 +299,11 @@ El giro de volante que el usuario validó para VELOCIDAD en el POCO F3 ahora emi
 Con habilitación desde neutral, el giro horario registra CLAXON (128) una vez y DETENER (0) al cabo del pulso nominal de 500 ms. Mantener el giro no repite el claxon. Se exige neutral para repetir. DETENER, la pérdida de orientación y soltar la habilitación pueden interrumpir el pulso.
 
 Pasaron 66 de 66 pruebas de Node y 45 de 45 de Playwright en Chrome. Las regresiones del gesto retirado se sustituyeron por casos de ambos giros con Motion denegado, pulso único, retorno a neutral, prioridad de Escape y acceso táctil a VELOCIDAD, DEMO_ORIGINAL y CLAXON. Las pruebas de acelerometría siguen siendo sintéticas. Los perfiles Estándar, Alta y Muy alta todavía carecen de validación física satisfactoria. Se conserva `04c9ccc` como referencia de la versión anterior.
+
+## Cierre funcional
+
+El usuario confirmó desde un Xiaomi POCO F3 el funcionamiento de la publicación HTTPS `c8844e8`, incluida la autenticación del comprador, la conexión con AWS, el diagnóstico RDS, el envío por REST y la recepción por WSS. Las órdenes también aparecieron en el monitoreo de CONTROL desde la computadora. El hardware permaneció desconectado. La evidencia corresponde a aceptación y observación lógica.
+
+Los perfiles experimentales de sacudidas no consiguieron reconocimiento físico satisfactorio. El usuario reportó dificultades para accionar los botones táctiles mientras sostenía la habilitación. DEMO_ORIGINAL permanece exclusivamente local. La observación independiente mediante Postman quedó sin confirmar.
+
+[Resultados automatizados de integración](integracion-5.2.md)

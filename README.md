@@ -4,7 +4,7 @@ Actividad 5.2 de Implementación de Soluciones IoT, Tecnológico Nacional de Mé
 
 Alumno Diego Yorel Castelán Silva · Docente M.C. Víctor Manuel Pinedo Fernández.
 
-La aplicación interpreta la orientación del teléfono y registra intenciones de control del Mini RC Forklift HJ2025-1D. Esta versión opera exclusivamente en modo local.
+La aplicación interpreta la orientación del teléfono y registra intenciones de control del Mini RC Forklift HJ2025-1D. El modo local es el predeterminado. El modo remoto requiere sesión de comprador, catálogo, despacho seguro y WSS.
 
 ## Publicación de prueba sensorial
 
@@ -100,6 +100,10 @@ Playwright puede usar Chrome en su ubicación habitual de Windows. Si no hay un 
 
 La rama de integración aprobó 75 de 75 pruebas de Node y 47 de 47 de Playwright en Chrome. Se conservaron las 111 pruebas de la revisión sensorial. [Pruebas sensoriales](docs/pruebas-locales-5.2.md) · [Pruebas de transporte](docs/integracion-5.2.md)
 
-## Alcance siguiente
+## Cierre funcional
 
-Queda pendiente el ensayo autenticado con AWS, el preflight de DETENER con Postman y la comprobación de observación simultánea en CONTROL y 5.2. La validación física satisfactoria de los perfiles de sacudida sigue pendiente. [Auditoría de Fase 1](auditoria-contratos-5.2.md) · [Guía de Swagger y Postman](docs/preflight-manual-5.2.md)
+El usuario confirmó desde un Xiaomi POCO F3 el funcionamiento de la publicación HTTPS `c8844e8`, incluida la autenticación del comprador, la conexión con AWS, el diagnóstico RDS, el envío por REST y la recepción por WSS. Las órdenes también aparecieron en el monitoreo de CONTROL desde la computadora. El hardware permaneció desconectado. La evidencia corresponde a aceptación y observación lógica.
+
+Los perfiles experimentales de sacudidas no consiguieron reconocimiento físico satisfactorio. El usuario reportó dificultades para accionar los botones táctiles mientras sostenía la habilitación. DEMO_ORIGINAL permanece exclusivamente local. La observación independiente mediante Postman quedó sin confirmar.
+
+[Registro de integración](docs/integracion-5.2.md) · [Procedimiento opcional con Postman](docs/preflight-manual-5.2.md)

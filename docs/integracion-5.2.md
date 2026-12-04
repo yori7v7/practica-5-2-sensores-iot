@@ -1,6 +1,6 @@
 # Fase 4 · REST y WSS en laboratorio
 
-La validación del POCO F3 cerró el mapeo sensorial en `331a6f0`. La rama local `fase-4-integracion` integra transporte sin alterar el reconocimiento aprobado. GitHub Pages conserva la versión de `main`. AWS, CORS, RDS, firmware y hardware quedan fuera de las pruebas de esta revisión.
+El mapeo sensorial se aprobó en `331a6f0`. La integración se publicó por HTTPS en `c8844e8` mediante GitHub Pages desde `main`.
 
 ## Referencias y arquitectura
 
@@ -32,9 +32,19 @@ npm.cmd run test:browser
 
 Pasaron 75 de 75 pruebas de Node y 47 de 47 de Playwright en Chrome. Se conservaron las 111 pruebas de `331a6f0` y se añadieron nueve de Node y dos de navegador. Los dobles comprobaron autorización, catálogo y despacho, salud, timeout, JSON inválido, 401, caducidad, tickets de reconexión, STOP serializado, respuesta tardía, correlación ambigua y recuperación manual. Desde el panel se comprobaron las ocho direcciones, auxiliares, DEMO local, pérdida de orientación y ausencia de tráfico externo. Toda la evidencia de transporte se obtuvo con servicios simulados.
 
-## Siguiente validación
+## Procedimiento para repetir la verificación
 
 1. En una ventana autorizada por el usuario, con el backend ya disponible y el hardware desconectado, realiza el [preflight de Swagger y Postman](preflight-manual-5.2.md). Coteja la titularidad de la unidad 1, el catálogo efectivo y el ID activo de DETENER. Exige despacho seguro, flags DEMO en falso y revisión idéntica.
 2. Abre Postman como observador con un ticket independiente. Verifica la instantánea de la unidad 1. Ejecuta un solo POST de DETENER desde Swagger y registra el HTTP y la trama WSS compatible. Revoca la sesión de Swagger al finalizar. No repitas un POST cuyo resultado sea incierto.
 3. En la publicación HTTPS también puedes realizar el preflight desde 5.2 y CONTROL. Abre CONTROL como comprador observador y 5.2 con su propia sesión. Confirma la API, el catálogo, el despacho y ambos canales WSS. Si iniciar la segunda sesión invalida la primera, detén esa demostración.
 4. En 5.2, confirma hardware desconectado, activa sensores, calibra y selecciona modo remoto desde neutral. Pulsa DETENER una vez y coteja el HTTP y el evento observado en ambos canales WSS antes de probar otra transición. Comprueba DETENER al soltar la habilitación. No uses CONTROL como segundo emisor.
+
+## Validación humana y cierre
+
+El usuario confirmó desde un Xiaomi POCO F3 el funcionamiento de la publicación HTTPS `c8844e8`, incluida la autenticación del comprador, la conexión con AWS, el diagnóstico RDS, el envío por REST y la recepción por WSS. Las órdenes también aparecieron en el monitoreo de CONTROL desde la computadora. El hardware permaneció desconectado. La evidencia corresponde a aceptación y observación lógica.
+
+Los perfiles experimentales de sacudidas no consiguieron reconocimiento físico satisfactorio. El usuario reportó dificultades para accionar los botones táctiles mientras sostenía la habilitación. DEMO_ORIGINAL permanece exclusivamente local. La observación independiente mediante Postman quedó sin confirmar.
+
+El mapa definitivo usa inclinación para las ocho direcciones, neutral para DETENER y giros de volante izquierdo y derecho para LUCES y CLAXON. VELOCIDAD se acciona por botón y CLAXON tiene respaldo táctil.
+
+Tras la suite de integración se aprobaron 75 pruebas de Node y 13 de Playwright en `a453d76`. Para publicar `c8844e8` se aprobaron nueve pruebas focalizadas de transporte y una de Playwright de DETENER manual como primer POST. Son ejecuciones separadas con cobertura compartida.

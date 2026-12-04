@@ -4,7 +4,7 @@
 Implementación de Soluciones IoT · M.C. Víctor Manuel Pinedo Fernández  
 Diego Yorel Castelán Silva · Fase 1 · 2 de diciembre de 2026 · America/Mexico_City
 
-**GO para implementar y probar en local.** El transporte remoto puede desarrollarse con dobles de prueba. La habilitación contra AWS y el cierre de integración quedan pendientes de verificar con el comprador el catálogo efectivo, el despacho seguro y la aceptación HTTP observada en WSS. La adaptación al HJ2025-1D cubre los 13 comandos de referencia, con DEMO_ORIGINAL exclusivamente en simulación local.
+**Registro histórico de Fase 1.** El cuadro de mapeo recoge la propuesta inicial. El mapa definitivo y la validación humana están en el [README](README.md) y el [registro de integración](docs/integracion-5.2.md).
 
 ## Entorno y revisiones oficiales
 
@@ -34,13 +34,13 @@ Sondeos de aproximadamente 12:12 a 12:15 (UTC−06:00), con 5 s para conectar y 
 
 El preflight `OPTIONS /plataforma/vehiculos/1/movimientos`, con método solicitado `POST` y encabezados `authorization,content-type`, devolvió 200 con `Access-Control-Allow-Origin: https://yori7v7.github.io`. El control con `https://iot52.invalid` devolvió 400 y careció de `Access-Control-Allow-Origin`. El GET de RDS con el origen permitido también devolvió 200 y ese encabezado. El código 4.3 usa una lista de orígenes exactos, permite `Authorization` y `Content-Type` y configura `allow_credentials=False`. Los orígenes HTTP de loopback del puerto 4173 se añaden únicamente en modo desarrollo del backend. La ruta de proyecto de GitHub Pages comparte el origen permitido. Bearer y autorización de unidad se verifican por separado; Caddy termina TLS según la configuración documentada y los encabezados observados son consistentes con el proxy. [Middleware][main] · [Caddyfile][caddy] · [Identidad y autorización][security]
 
-La [auditoría de 5.1][cvaudit] sigue siendo aplicable al mismo backend y CONTROL. Su sondeo inicial agotó el tiempo de conexión. El cierre público de 5.1 documenta un ensayo posterior desde GitHub Pages y Postman con evidencia individual de AVANZAR, AVANZAR_DERECHA y DETENER. La Fase 1 de 5.2 aporta observaciones públicas actuales de salud, OpenAPI y CORS. El ensayo autenticado de 5.2 sigue pendiente. [Pruebas finales de 5.1][cvtests]
+La [auditoría de 5.1][cvaudit] sigue siendo aplicable al mismo backend y CONTROL. Su sondeo inicial agotó el tiempo de conexión. El cierre público de 5.1 documenta un ensayo posterior desde GitHub Pages y Postman con evidencia individual de AVANZAR, AVANZAR_DERECHA y DETENER. La Fase 1 de 5.2 aporta observaciones públicas actuales de salud, OpenAPI y CORS. El ensayo autenticado de 5.2 se confirmó posteriormente mediante la publicación y CONTROL. [Pruebas finales de 5.1][cvtests]
 
 ## REST
 
 Base `https://100-30-4-62.nip.io`. Las rutas privadas usan `Authorization: Bearer <token>`. En solicitudes JSON se usa `Content-Type: application/json`. `{vehicle}` identifica la unidad y `id_comando` identifica una fila del catálogo. Ambos son enteros positivos hasta 2147483647. El POST de movimiento exige que `id_comando` sea un entero JSON estricto y rechaza campos adicionales.
 
-Los éxitos y esquemas HTTP se cotejaron con OpenAPI. Los campos de respuestas sin modelo y los errores de dominio proceden del código oficial. La ejecución privada en AWS queda pendiente.
+Los éxitos y esquemas HTTP se cotejaron con OpenAPI. Los campos de respuestas sin modelo y los errores de dominio proceden del código oficial. La auditoría inicial se limitó a lecturas públicas.
 
 | Método y ruta | Autenticación y cuerpo | Respuesta de éxito | Errores relevantes |
 | --- | --- | --- | --- |
@@ -125,7 +125,7 @@ La siguiente fase propone una aplicación estática mobile-first en HTML5, CSS3,
 
 El primer bloque de implementación y pruebas usa muestras sintéticas para neutral, umbrales, histéresis, ruido, alpha 359°/0°, pantalla, impulso/frenado, valores nulos y muestras atrasadas. Los dobles permiten probar permisos, fallos de red, pérdida WSS, prioridad STOP, respuestas tardías y duplicados. Luego se valida accesibilidad táctil y teclado, signos e interpretación en teléfono real y, cuando se cumplan las condiciones, HTTP/WSS en vivo. La integración futura en CONTROL compartiría un solo emisor para joystick, visión o sensores, con STOP y rearme manual al cambiar de fuente. [Integración 5.1 con CONTROL][cvintegration]
 
-## Pendientes y alcance ejecutado
+## Alcance de la auditoría inicial
 
 - Confirmar comprador, unidad 1 activa, catálogo efectivo (incluido STOP), despacho compatible con el ensayo y ausencia de DEMO. Contrastar HTTP y WSS con un POST manual autorizado según la [guía de Swagger y Postman](docs/preflight-manual-5.2.md).
 - Verificar signos, permisos, latencia y disponibilidad de aceleración lineal en teléfono real durante la fase de pruebas.

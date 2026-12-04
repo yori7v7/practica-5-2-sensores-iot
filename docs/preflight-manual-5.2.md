@@ -1,6 +1,6 @@
 # Preflight manual 5.2 · Swagger y Postman
 
-La primera prueba propuesta es un único **DETENER** desde Swagger con Postman como observador independiente. El resultado esperado es un HTTP 200 y una trama WSS compatible de la unidad 1. Esta prueba sigue pendiente.
+Este procedimiento opcional propone un único **DETENER** desde Swagger con Postman como observador independiente. El resultado esperado es un HTTP 200 y una trama WSS compatible de la unidad 1. El flujo se confirmó mediante 5.2 y CONTROL. El ensayo con Swagger y Postman quedó sin confirmar.
 
 ## 1. Consultar el catálogo efectivo en Swagger
 
@@ -29,14 +29,14 @@ Este procedimiento usa una sesión de comprador en Swagger para autorizar un tic
 
 ## Registro de evidencia
 
-| Comprobación | Esperado | Observado en 5.2 |
+| Comprobación | Esperado | Observado mediante Swagger/Postman |
 | --- | --- | --- |
-| Inicio y acceso | HTTP 200, rol usuario, unidad 1 activa | Pendiente |
-| Catálogo | Filas activas de unidad 1, ID de DETENER y revisión coherente | Pendiente |
-| Despacho | Estado seguro y ambos flags de DEMO en falso | Pendiente |
-| Observador | Ticket 201, upgrade WSS e instantánea de unidad 1 | Pendiente |
-| POST | HTTP 200 de DETENER con ID de la fila efectiva | Pendiente |
-| Evento | Una trama compatible con los datos del HTTP y un `id_evento` WSS | Pendiente |
-| Cierre | Socket cerrado y revocación HTTP 204 | Pendiente |
+| Inicio y acceso | HTTP 200, rol usuario, unidad 1 activa | Sin evidencia de este ensayo |
+| Catálogo | Filas activas de unidad 1, ID de DETENER y revisión coherente | Sin evidencia de este ensayo |
+| Despacho | Estado seguro y ambos flags de DEMO en falso | Sin evidencia de este ensayo |
+| Observador | Ticket 201, upgrade WSS e instantánea de unidad 1 | Sin evidencia de este ensayo |
+| POST | HTTP 200 de DETENER con ID de la fila efectiva | Sin evidencia de este ensayo |
+| Evento | Una trama compatible con los datos del HTTP y un `id_evento` WSS | Sin evidencia de este ensayo |
+| Cierre | Socket cerrado y revocación HTTP 204 | Sin evidencia de este ensayo |
 
 En el registro final incluye fecha y zona horaria, versión de Postman, catálogo saneado de la unidad, estado de despacho, código HTTP y campos de comparación WSS. La evidencia queda limitada a aceptación y observación lógica.

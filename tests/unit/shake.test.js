@@ -46,7 +46,7 @@ test('valida gravedad en reposo, estima el sesgo y conserva el signo en varias p
     assert.equal(available.state, 'ready');
     assert.ok(Math.abs(available.vertical) < 1e-8);
     shake(200, -1);
-    assert.deepEqual(events, [{ direction: 'down', code: 0, at: 350 }]);
+    assert.deepEqual(events, [{ direction: 'down', code: 128, at: 350 }]);
   }
 });
 
@@ -54,7 +54,7 @@ test('rechaza gravedad fuera de tolerancia, invertida, lateral o no estacionaria
   for (const gravity of [6, -9.81, 14]) {
     const f = fixture({ kind: 'with-gravity', gravity });
     assert.equal(f.rest().state, 'gravity');
-    f.shake(200, 1);
+    f.shake(200, -1);
     assert.deepEqual(f.events, []);
   }
   const f = fixture({ kind: 'with-gravity' });
@@ -65,15 +65,11 @@ test('rechaza gravedad fuera de tolerancia, invertida, lateral o no estacionaria
 });
 
 test('solo confirma al corroborar el frenado, y la dirección describe el impulso inicial', () => {
-  for (const [sign, code] of [[1, 128], [-1, 0]]) {
-    const { rest, shake, events } = fixture({ attitude: upRight });
-    rest();
-    const readings = shake(200, sign);
-    assert.ok(readings.slice(0, -1).every(reading => reading.state === 'tracking' && !reading.event));
-    assert.equal(events.length, 1);
-    assert.equal(events[0].code, code);
-    assert.equal(events[0].at, 350);
-  }
+  const { rest, shake, events } = fixture({ attitude: upRight });
+  rest();
+  const readings = shake(200, -1);
+  assert.ok(readings.slice(0, -1).every(reading => reading.state === 'tracking' && !reading.event));
+  assert.deepEqual(events, [{ direction: 'down', code: 128, at: 350 }]);
 });
 
 test('umbral de 5 y ventana de 100–300 ms incluyen los límites', () => {
@@ -81,23 +77,23 @@ test('umbral de 5 y ventana de 100–300 ms incluyen los límites', () => {
   rest();
   assert.equal(write(200, 4.99).state, 'resting');
   rest(250);
-  for (const [dt, z] of [[0, 5], [50, 5], [100, 0], [200, 0], [250, -3], [300, -3]]) write(450 + dt, z);
-  assert.deepEqual(events, [{ direction: 'up', code: 128, at: 750 }]);
+  for (const [dt, z] of [[0, -5], [50, -5], [100, 0], [200, 0], [250, 3], [300, 3]]) write(450 + dt, z);
+  assert.deepEqual(events, [{ direction: 'down', code: 128, at: 750 }]);
   const earliest = fixture();
   earliest.rest();
-  for (const [dt, z] of [[0, 5], [50, 5], [100, -3], [140, -3]]) earliest.write(200 + dt, z);
+  for (const [dt, z] of [[0, -5], [50, -5], [100, 3], [140, 3]]) earliest.write(200 + dt, z);
   assert.equal(earliest.events.length, 1);
 });
 
 test('bloqueo durante 800 ms y reposo posterior eliminan frenados y rebotes duplicados', () => {
   const { write, rest, shake, events } = fixture();
   rest();
-  shake(200, 1);
+  shake(200, -1);
   for (let t = 400; t <= 1100; t += 50) assert.equal(write(t, t % 100 ? -8 : 8).state, 'cooldown');
   assert.equal(write(350 + CONFIG.shakeCooldownMs, 7).state, 'resting');
   rest(1200);
   shake(1400, -1);
-  assert.deepEqual(events.map(event => event.code), [128, 0]);
+  assert.deepEqual(events.map(event => event.code), [128, 128]);
 });
 
 test('ignora caminar, inclinación corriente, giro, golpe breve e impulso sin frenado', () => {
@@ -114,7 +110,7 @@ test('ignora caminar, inclinación corriente, giro, golpe breve e impulso sin fr
   for (const trace of traces) {
     const { write, rest, events } = fixture();
     rest();
-    trace.forEach(([z, attitude, lateral], i) => write(200 + i * 50, z, attitude, lateral));
+    trace.forEach(([z, attitude, lateral], i) => write(200 + i * 50, -z, attitude, lateral));
     assert.deepEqual(events, []);
   }
 });
@@ -125,23 +121,23 @@ test('interrumpe un candidato ante huecos, lecturas parciales y orientación atr
   ]) {
     const { rest, write, events } = fixture();
     rest();
-    write(200, 7);
-    write(250, 7);
+    write(200, -7);
+    write(250, -7);
     assert.equal(write(305, 0, flat, 0, timing).state, 'unavailable');
-    write(350, -7);
-    write(400, -7);
+    write(350, 7);
+    write(400, 7);
     assert.deepEqual(events, []);
   }
   const duplicate = fixture();
   duplicate.rest();
-  duplicate.write(200, 7);
-  assert.equal(duplicate.write(200, 7).state, 'unavailable');
+  duplicate.write(200, -7);
+  assert.equal(duplicate.write(200, -7).state, 'unavailable');
   const gap = fixture();
   gap.rest();
-  gap.write(200, 7);
-  gap.write(250, 7);
-  gap.write(380, -7);
-  gap.write(420, -7);
+  gap.write(200, -7);
+  gap.write(250, -7);
+  gap.write(380, 7);
+  gap.write(420, 7);
   assert.deepEqual(gap.events, []);
 });
 
@@ -152,8 +148,21 @@ test('perfil del simulador pasa por el mismo detector y termina al finalizar el 
     for (const elapsed of [0, 50, 100, 150, 200, 250]) {
       f.write(200 + elapsed, 0, upRight, 0, { acceleration: simulatedAcceleration(direction, elapsed, upRight) });
     }
-    assert.equal(f.events[0].direction, direction);
+    assert.deepEqual(f.events.map(event => event.direction), direction === 'down' ? ['down'] : []);
     assert.equal(simulatedAcceleration(direction, 500, upRight), null);
   }
   assert.equal(simulatedAcceleration('unknown', 10, flat), null);
+});
+
+test('impulso ascendente aislado y su frenado contrario no producen ninguna acción', () => {
+  const isolated = fixture();
+  isolated.rest();
+  for (let at = 200; at <= 550; at += 50) isolated.write(at, at < 300 ? 8 : 0);
+  assert.deepEqual(isolated.events, []);
+
+  const complete = fixture();
+  complete.rest();
+  assert.equal(complete.shake(200, 1).at(-1).state, 'cooldown');
+  for (let at = 400; at <= 800; at += 50) complete.write(at, at % 100 ? -8 : 8);
+  assert.deepEqual(complete.events, []);
 });

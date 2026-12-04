@@ -112,3 +112,30 @@ test('las muestras nulas nunca extienden el plazo de arranque', async () => {
   assert.deepEqual(states, ['pending', 'waiting', 'waiting', 'off']);
   assert.deepEqual(angles, []);
 });
+
+test('pausa horizontal conserva el permiso y exige muestras posteriores al regreso', async () => {
+  const { manager, platform, advance, dispatch, angles, access } = setup();
+  await manager.activate();
+  advance(160);
+  dispatch('deviceorientation', 150, { alpha: 4, beta: 87, gamma: 2 });
+  assert.equal(manager.state, 'active');
+  const listener = manager.listeners;
+  platform.screen.orientation.type = 'landscape-primary';
+  advance(200);
+  dispatch('deviceorientation', 190, { alpha: 0, beta: 0, gamma: 0 });
+  assert.equal(manager.state, 'paused');
+  advance(4000);
+  manager.check();
+  assert.equal(manager.state, 'paused');
+  assert.equal(manager.listeners, listener);
+  platform.screen.orientation.type = 'portrait-primary';
+  manager.syncScreen(4000, true);
+  dispatch('deviceorientation', 3999, { alpha: 4, beta: 87, gamma: 2 });
+  dispatch('deviceorientation', 4000, { alpha: null, beta: 87, gamma: 2 });
+  assert.equal(manager.state, 'resuming');
+  advance(4050);
+  dispatch('deviceorientation', 4040, { alpha: 4, beta: 87, gamma: 2 });
+  assert.equal(manager.state, 'active');
+  assert.deepEqual(access, ['orientation', 'motion']);
+  assert.deepEqual(angles.map(sample => sample.at), [150, 4040]);
+});

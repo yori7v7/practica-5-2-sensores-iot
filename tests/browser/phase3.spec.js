@@ -196,7 +196,7 @@ test('perfil sintético suspende el movimiento y exige neutral antes de admitir 
   await tilt(30);
   await expect(command(page)).toHaveText('AVANZAR · Local');
   await expect(detector(page)).toHaveAttribute('data-shake-state', 'ready');
-  await page.getByRole('button', { name: 'Simular sacudida ↑' }).click();
+  await page.getByRole('button', { name: 'Simular claxon ↓' }).click();
   await expect(command(page)).toHaveText('CLAXON · Local');
   await expect(gesture(page)).toHaveText('Vuelve a neutral');
   await expect(detector(page)).toHaveAttribute('data-shake-state', 'ready');
@@ -215,7 +215,7 @@ test('perfil sintético suspende el movimiento y exige neutral antes de admitir 
   expect(await codes(page)).toEqual([1, 0, 128, 0, 2, 0]);
 });
 
-test('eventos sintéticos con gravedad y teléfono vertical confirman STOP tras el frenado', async ({ page }) => {
+test('eventos sintéticos con gravedad y teléfono vertical confirman un claxon tras el frenado', async ({ page }) => {
   await prepareDesktop(page, 'no-events');
   await page.getByRole('button', { name: 'Activar sensores' }).click();
   await page.evaluate(() => {
@@ -237,10 +237,13 @@ test('eventos sintéticos con gravedad y teléfono vertical confirman STOP tras 
   await page.evaluate(() => { window.shakeAt = performance.now(); });
   await expect(gesture(page)).toHaveText('Reconociendo sacudida');
   expect(await codes(page)).toEqual([]);
+  await expect(command(page)).toHaveText('CLAXON · Local');
+  expect(await codes(page)).toEqual([128]);
   await expect(command(page)).toHaveText('DETENER · Local');
-  await expect(page.locator('#state-badge')).toHaveText('Desarmado');
+  await expect(page.locator('#state-badge')).toHaveText('Armado');
+  await expect(gesture(page)).toHaveText('Neutral');
   await page.keyboard.up('h');
-  expect(await codes(page)).toEqual([0]);
+  expect(await codes(page)).toEqual([128, 0]);
 });
 
 test('Chrome horizontal mantiene STOP y el simulador tras rechazar sensores físicos', async ({ page }) => {
@@ -329,7 +332,7 @@ for (const cause of ['giro de pantalla', 'lectura inválida']) {
         Object.defineProperty(screen.orientation, 'type', { value: 'landscape-primary' });
         screen.orientation.dispatchEvent(new Event('change'));
       });
-      await expect(page.locator('#sensor-status')).toHaveText('Desactivados');
+      await expect(page.locator('#sensor-status')).toHaveText('En pausa');
     } else {
       await page.evaluate(() => { window.testBeta = null; });
       await expect(page.locator('#state-badge')).toHaveText('Error');

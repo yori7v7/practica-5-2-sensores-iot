@@ -13,6 +13,7 @@ const fixed = (value, places = 1) => Number.isFinite(value) ? value.toFixed(plac
 const sensorLabels = {
   off: 'Desactivados', pending: 'Permiso', waiting: 'En espera', active: 'Activos',
   invalid: 'Lectura inválida', stale: 'Sin muestras', sim: 'Simulados',
+  paused: 'En pausa', resuming: 'En espera',
 };
 const stateLabels = { DESARMADO: 'Desarmado', ARMADO: 'Armado', LOCAL: 'Simulando', ERROR: 'Error' };
 
@@ -114,8 +115,8 @@ export class ControlView {
 
   intent(intent, active) {
     const labels = { invalid: 'Sin lectura válida', uncalibrated: 'Sin calibrar', calibrating: 'Calibrando',
-      neutral: 'Neutral', conflict: 'Conflicto · Detener', stop: intent?.direction === 'down' ? 'Sacudida descendente' : 'Parada',
-      shake: 'Sacudida ascendente', suspended: intent?.tracking ? 'Reconociendo sacudida' : 'Vuelve a neutral' };
+      neutral: 'Neutral', conflict: 'Conflicto · Detener', stop: 'Parada',
+      shake: 'Sacudida descendente', suspended: intent?.tracking ? 'Reconociendo sacudida' : 'Vuelve a neutral' };
     write(byId('gesture'), labels[intent?.kind] ?? COMMANDS[intent?.code]?.label ?? '—');
     for (const button of this.directions) {
       const code = Number(button.dataset.direction);

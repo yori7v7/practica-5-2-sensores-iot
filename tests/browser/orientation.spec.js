@@ -102,5 +102,5 @@ test('diagonal pequeña, teléfono gráfico recto en neutral y ayuda móvil', as
   await expect.poll(straight).toBe(true);
   await page.getByText('Cómo usar el control').click();
   await expect(page.getByText(/Gira a la izquierda para luces/)).toBeVisible();
-  await expect(page.getByText(/Sacude brevemente hacia arriba/)).toBeVisible();
+  await expect(page.getByText(/Sacude brevemente de arriba hacia abajo/)).toBeVisible();
 });

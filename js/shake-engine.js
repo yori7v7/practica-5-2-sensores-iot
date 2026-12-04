@@ -94,7 +94,7 @@ export class ShakeEngine {
       if (ready && Math.abs(vertical) >= c.shakeThreshold && lateral <= c.shakeMaxLateral) {
         this.candidate = { at, up, sign: Math.sign(vertical), impulse: 1, brake: 0 };
         this.rest = null;
-        return { state: 'tracking', vertical };
+        return { state: 'tracking', vertical, direction: vertical < 0 ? 'down' : 'up' };
       }
     }
     const quiet = Math.abs(vertical) <= c.shakeQuiet && lateral <= c.shakeQuiet;
@@ -116,17 +116,20 @@ export class ShakeEngine {
     }
     if (signed >= c.shakeThreshold) candidate.impulse++;
     candidate.brake = braking ? candidate.brake + 1 : 0;
-    if (candidate.brake < 2) return { state: 'tracking', vertical };
     const direction = candidate.sign > 0 ? 'up' : 'down';
+    if (candidate.brake < 2) return { state: 'tracking', vertical, direction };
     this.interrupt();
+    // El impulso ascendente también entra en pausa para consumir su frenado.
     this.cooldownUntil = at + c.shakeCooldownMs;
-    return { state: 'cooldown', vertical, event: { direction, code: SHAKE_COMMANDS[direction], at } };
+    const code = SHAKE_COMMANDS[direction];
+    return code === undefined ? { state: 'cooldown', vertical }
+      : { state: 'cooldown', vertical, event: { direction, code, at } };
   }
 }
 
 // Los botones del simulador producen dos fases sintéticas. Las interpreta el mismo detector.
 export function simulatedAcceleration(direction, elapsed, orientation) {
-  if (!Object.hasOwn(SHAKE_COMMANDS, direction) || elapsed < 0 || elapsed >= 290) return null;
+  if (!['up', 'down'].includes(direction) || elapsed < 0 || elapsed >= 290) return null;
   const up = worldUp(orientation);
   if (!up) return null;
   const first = direction === 'up' ? 7 : -7;

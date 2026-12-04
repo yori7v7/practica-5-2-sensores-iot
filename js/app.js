@@ -1,10 +1,11 @@
 import { COMMANDS, CONFIG, STOP } from './config.js';
 import { OrientationEngine } from './orientation-engine.js';
 import { simulatedAngles, simulatorControls } from './rotation.js';
-import { SensorManager, portraitScreen } from './sensor-manager.js';
+import { SensorManager, portraitScreen, screenReference } from './sensor-manager.js';
 import { ShakeEngine, simulatedAcceleration } from './shake-engine.js';
 import { arbitrate, CommandController, localAdapter } from './command-controller.js';
 import { byId, bindHeld, ControlView } from './ui.js';
+import { bindPortraitLock } from './portrait-lock.js';
 
 const clock = () => performance.now();
 const view = new ControlView();
@@ -27,6 +28,11 @@ let shakeResult = { state: 'unavailable', vertical: null };
 let shakeLocked = false;
 let neutralSince = null;
 let simShake = null;
+let calibrationFrame = null;
+let recoveringScreen = false;
+let screenNeutralSince = null;
+
+const trackingClaxon = () => shakeResult.state === 'tracking' && shakeResult.direction === 'down';
 
 function fresh(now) {
   return lastSample !== null && now >= lastSample.at && now - lastSample.at <= CONFIG.sampleMaxAgeMs &&
@@ -40,7 +46,7 @@ function expiration(now) {
 
 function checkShakeNeutral(now) {
   if (!shakeLocked) return;
-  if (shakePulse || shakeResult.state === 'tracking' || orientation.kind !== 'neutral') {
+  if (shakePulse || trackingClaxon() || orientation.kind !== 'neutral') {
     neutralSince = null;
   } else {
     neutralSince ??= now;
@@ -51,15 +57,15 @@ function checkShakeNeutral(now) {
 function intentAt(now) {
   expiration(now);
   if (!fresh(now)) return { kind: 'invalid', code: null };
+  if (recoveringScreen) return { kind: 'suspended', code: null };
   const directions = [...pressedDirections];
-  if (shakePulse?.code === STOP) return { kind: 'stop', code: STOP, direction: 'down' };
   if (directions.length > 1 || (pulse && directions.length) ||
-    ((pulse || directions.length) && (shakeResult.state === 'tracking' || shakePulse))) {
+    ((pulse || directions.length) && (trackingClaxon() || shakePulse))) {
     return { kind: 'conflict', code: STOP };
   }
   if (shakePulse) return { kind: 'shake', code: shakePulse.code };
   checkShakeNeutral(now);
-  if (shakeLocked) return { kind: 'suspended', code: null, tracking: shakeResult.state === 'tracking' };
+  if (shakeLocked) return { kind: 'suspended', code: null, tracking: trackingClaxon() };
   return arbitrate({ orientation, manual: directions[0] ?? pulse?.code });
 }
 
@@ -87,6 +93,7 @@ function disarm(reason, options) {
   const wasHeld = controls.held;
   const hadCommand = controls.active !== null;
   hold = null;
+  screenNeutralSince = null;
   pulse = null;
   shakePulse = simShake = null;
   if (shakeResult.state === 'tracking') {
@@ -107,6 +114,9 @@ function clearOrientation() {
   shakeResult = { state: 'unavailable', vertical: null };
   shakeLocked = false;
   neutralSince = null;
+  calibrationFrame = null;
+  recoveringScreen = false;
+  screenNeutralSince = null;
   orientation = lastSample = null;
   view.orientation(null, null, null);
   byId('calibrate').disabled = true;
@@ -114,24 +124,49 @@ function clearOrientation() {
 
 function acceptOrientation(sample, now, dispatch = true) {
   if (document.hidden) return;
+  const frame = simulation ? null : { screen: screenReference(window), absolute: sensors.absolute };
+  if (frame && calibrationFrame && orientationEngine.neutral && (frame.screen !== calibrationFrame.screen ||
+    (frame.absolute !== null && calibrationFrame.absolute !== null && frame.absolute !== calibrationFrame.absolute))) {
+    clearOrientation();
+    disarm('Cambió la referencia de orientación.');
+    view.hint('Cambió la referencia del sensor. Calibra de nuevo en vertical.');
+  }
   const wasCalibrating = orientationEngine.calibrating;
   orientation = orientationEngine.update(sample, now);
   if (orientation.kind === 'invalid') {
     invalidOrientation('Muestra de orientación descartada.');
     return;
   }
+  if (recoveringScreen && (!lastSample || sample.at - lastSample.at > CONFIG.sampleMaxGapMs)) screenNeutralSince = null;
   lastSample = sample;
   byId('calibrate').disabled = orientationEngine.calibrating;
   view.orientation(sample, orientation, orientationEngine.neutral);
   if (wasCalibrating && orientationEngine.neutral) {
+    calibrationFrame = frame;
+    recoveringScreen = false;
     view.hint('Neutral fijado. Mantén habilitación para controlar.');
     view.log('Calibración neutral completada.');
+  } else if (recoveringScreen) {
+    const { pose } = orientation;
+    const neutralNow = orientation.kind === 'neutral' && pose &&
+      Math.hypot(pose.forward, pose.right) < CONFIG.tiltEnter && Math.abs(pose.heading) < CONFIG.turnEnter;
+    if (neutralNow) {
+      screenNeutralSince ??= sample.at;
+      if (sample.at - screenNeutralSince >= CONFIG.stabilityMs) {
+        recoveringScreen = false;
+        view.hint('Neutral recuperado. Vuelve a mantener la habilitación.');
+      }
+    } else {
+      screenNeutralSince = null;
+      view.hint('Vuelve a la posición neutral para recuperar el control.');
+    }
   }
   if (dispatch) evaluate(now);
 }
 
 function invalidOrientation(reason) {
   if (simulation) return;
+  screenNeutralSince = null;
   lastSample = null;
   shakeResult = shakeEngine.invalidate();
   view.shake(shakeResult, false);
@@ -143,6 +178,7 @@ function invalidOrientation(reason) {
 
 const sensors = new SensorManager({
   onStatus: (state, detail) => {
+    if (state === 'paused' || state === 'resuming') suspendPhysicalControl();
     if (!simulation) view.sensor(state, detail);
     if (state === 'active') startingSensorsFrom = null;
     if (state === 'off' && startingSensorsFrom !== null) {
@@ -167,12 +203,29 @@ const sensors = new SensorManager({
   },
 });
 
+function suspendPhysicalControl() {
+  lastSample = null;
+  orientation = null;
+  if (orientationEngine.neutral) orientationEngine.update(null, clock());
+  else orientationEngine.reset();
+  recoveringScreen = Boolean(orientationEngine.neutral);
+  screenNeutralSince = null;
+  shakeResult = shakeEngine.invalidate();
+  shakeLocked = false;
+  neutralSince = null;
+  disarm('Cambió la orientación de pantalla.');
+  view.orientation(null, null, orientationEngine.neutral);
+  view.motion(null);
+  view.shake(shakeResult, false);
+  byId('calibrate').disabled = true;
+}
+
 function acceptMotion(data, detail, at, now) {
   if (document.hidden) return;
   view.motion(data, detail);
   shakeResult = data ? shakeEngine.update({ ...data, at }, lastSample, now) : shakeEngine.invalidate();
   view.shake(shakeResult, simulation);
-  if (shakeResult.state === 'tracking' && orientationEngine.neutral) {
+  if (trackingClaxon() && orientationEngine.neutral) {
     shakeLocked = true;
     neutralSince = null;
   }
@@ -180,7 +233,6 @@ function acceptMotion(data, detail, at, now) {
   if (event && orientationEngine.neutral && fresh(now)) {
     shakeLocked = true;
     neutralSince = null;
-    if (event.code === STOP) disarm('Sacudida descendente reconocida.', { force: true });
     shakePulse = { ...event, until: now + CONFIG.pulseMs };
   }
   evaluate(now);
@@ -221,6 +273,14 @@ function simulate(now) {
 
 function startHold(source) {
   if (hold !== null) return;
+  if (!simulation && !portraitScreen(window)) {
+    view.hint('Usa el teléfono en vertical o activa el simulador.');
+    return;
+  }
+  if (recoveringScreen) {
+    view.hint('Vuelve a la posición neutral para recuperar el control.');
+    return;
+  }
   const now = clock();
   if (!controls.start(intentAt(now), now)) {
     view.hint('Para habilitar, calibra y vuelve a neutral con lecturas recientes.');
@@ -242,7 +302,7 @@ function emergencyStop() {
 }
 
 function manualNeedsNeutral() {
-  if (!shakeLocked || shakePulse || shakeResult.state === 'tracking') return false;
+  if (!shakeLocked || shakePulse || trackingClaxon()) return false;
   view.hint('Vuelve a neutral antes de usar otro control.');
   return true;
 }
@@ -357,14 +417,15 @@ window.addEventListener('keyup', event => {
 }, true);
 
 function screenChanged() {
-  if (!simulation && sensors.state === 'off') return;
-  disarm('Cambió la orientación de pantalla.');
-  if (!simulation) {
-    clearOrientation();
-    sensors.deactivate('Pantalla girada. Activa los sensores en vertical o usa el simulador.');
+  if (simulation) {
+    disarm('Cambió la orientación de pantalla.');
+    view.log('Pantalla girada. Control desarmado.');
+  } else {
+    sensors.syncScreen(clock(), true);
   }
-  view.log('Pantalla girada. Control desarmado.');
 }
+
+bindPortraitLock(byId('portrait-lock'), detail => view.hint(detail), () => disarm('Salida de pantalla completa.'));
 
 if (window.screen?.orientation?.addEventListener) {
   window.screen.orientation.addEventListener('change', screenChanged);

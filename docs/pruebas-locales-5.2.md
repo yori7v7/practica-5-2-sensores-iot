@@ -73,3 +73,20 @@ Las regresiones generan muestras sintéticas para representar los sentidos front
 | Playwright en Chrome, con un proceso | 29 | 0 | 0 |
 
 Se ejecutaron las 57 pruebas previas y 10 regresiones nuevas. El resultado de esta revisión corresponde a pruebas automatizadas con datos sintéticos. Queda pendiente repetir las inclinaciones, los giros y las sacudidas en el teléfono.
+
+## Validación de las ocho direcciones y mapeo final
+
+El usuario confirmó en un Xiaomi POCO F3 que las ocho direcciones de la versión pública `6b3a99d` funcionan correctamente. Esa referencia conserva el mismo algoritmo de cuaterniones, filtros, sensibilidad, histéresis y representación gráfica que la revisión actual.
+
+Para adaptar la práctica al vehículo, se asignó el claxon al impulso vertical descendente seguido de frenado. El ascenso aislado carece de acción. El detector consume el frenado y mantiene la protección de 800 ms contra duplicados, junto a la proyección vertical, compensación de gravedad y umbrales existentes. El claxon se activa mediante un pulso local de 500 ms. Neutral conserva DETENER con registro por transición y DEMO_ORIGINAL queda en su botón local. LUCES y VELOCIDAD siguen asignados al giro mundial a izquierda y derecha, con neutral entre acciones.
+
+La prueba de pantalla completa comprueba que un clic explícito solicita fullscreen y que un bloqueo confirmado usa `portrait-primary`. También cubre falta de soporte, permiso rechazado, fallo de bloqueo y desarme al salir. Durante la pausa horizontal se conservan permisos, listeners y neutral. La reanudación rechaza muestras anteriores al regreso y exige lecturas recientes y neutral estable antes del rearme manual. Si cambia la orientación vertical de referencia o el marco absoluto del sensor, se solicita recalibración. El modo escritorio conserva la disponibilidad del simulador. [Screen Orientation](https://www.w3.org/TR/screen-orientation/) · [Fullscreen](https://fullscreen.spec.whatwg.org/)
+
+El resultado humano anterior solo cubre las direcciones en `6b3a99d`. Los casos nuevos usan APIs y muestras sintéticas. El claxon descendente, los giros y la compatibilidad del bloqueo y de la recuperación quedan pendientes de comprobar en el POCO F3.
+
+| Suite | Aprobadas | Fallidas | Omitidas |
+| --- | ---: | ---: | ---: |
+| Node | 40 | 0 | 0 |
+| Playwright en Chrome con un proceso | 35 | 0 | 0 |
+
+Se ejecutaron las 67 pruebas anteriores y 8 nuevas. En la regresión con aceleración y gravedad, se observó un único CLAXON y luego un único DETENER al concluir el pulso. La sacudida ascendente del simulador no añadió órdenes al registro. En el ciclo horizontal y vertical se observó una sola solicitud de permiso y el movimiento solo se reanudó después de regresar a neutral y accionar nuevamente la habilitación.

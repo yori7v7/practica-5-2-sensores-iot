@@ -104,7 +104,9 @@
       </section>
 
       <section class="panel controls" aria-labelledby="controls-title">
-        <div class="section-heading"><div><h2 id="controls-title">Control local</h2><p>Desplazamiento y funciones</p></div></div>
+        <div class="section-heading"><div><h2 id="controls-title">Control local</h2><p>Desplazamiento y funciones</p></div>
+          <button type="button" class="btn btn-panel" id="portrait-lock">Fijar vertical</button>
+        </div>
         <div class="source-actions">
           <button type="button" class="btn btn-panel" id="sensors">Activar sensores</button>
           <button type="button" class="btn btn-panel" id="calibrate" disabled>Calibrar</button>
@@ -160,8 +162,8 @@
               </div>
               <div class="sim-actions">
                 <button type="button" class="btn btn-panel" id="sim-neutral">Centrar valores</button>
-                <button type="button" class="btn btn-panel" data-shake="up">Simular sacudida ↑</button>
-                <button type="button" class="btn btn-panel" data-shake="down">Simular sacudida ↓</button>
+                <button type="button" class="btn btn-panel" data-shake="down">Simular claxon ↓</button>
+                <button type="button" class="btn btn-panel" data-shake="up">Probar sacudida ↑ sin acción</button>
               </div>
             </fieldset>
           </div>
@@ -187,11 +189,12 @@
       <summary>Cómo usar el control</summary>
       <ol>
         <li>Activa sensores con el teléfono en vertical, o activa el simulador.</li>
+        <li>Usa Fijar vertical para intentar bloquear la pantalla. Si el navegador no lo permite, desactiva la rotación automática del teléfono.</li>
         <li>Sostén el teléfono en una postura cómoda y pulsa Calibrar. Mantenlo quieto hasta fijar el neutral.</li>
         <li>Mantén habilitación. Aleja de ti el borde superior para avanzar o acércalo para retroceder. Inclínalo hacia un lado para girar. Combina ambas inclinaciones para una diagonal.</li>
         <li>Desde neutral, mantén el teléfono erguido y cambia hacia dónde apunta la pantalla. Gira a la izquierda para luces o a la derecha para velocidad.</li>
-        <li>Sacude brevemente hacia arriba y frena para el claxon. Haz el gesto hacia abajo para detener.</li>
-        <li>Vuelve a neutral entre funciones. Puedes usar los botones táctiles, soltar habilitación o pulsar DETENER.</li>
+        <li>Sacude brevemente de arriba hacia abajo y frena para el claxon. Volver a neutral detiene. Demo original solo se activa con su botón local.</li>
+        <li>Vuelve a neutral entre funciones. También puedes soltar la habilitación o pulsar DETENER.</li>
       </ol>
     </details>
   </main>

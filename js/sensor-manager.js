@@ -1,12 +1,17 @@
 import { CONFIG } from './config.js';
 import { validAngles } from './orientation-engine.js';
 
-export function portraitScreen(platform) {
+export function screenReference(platform) {
   const type = platform.screen?.orientation?.type;
-  if (type) return type.startsWith('portrait');
-  if (typeof platform.orientation === 'number') return Math.abs(platform.orientation) % 180 === 0;
-  return platform.matchMedia?.('(orientation: portrait)').matches ?? false;
+  if (type) return type.startsWith('portrait') ? type : null;
+  if (typeof platform.orientation === 'number') {
+    const angle = Math.abs(platform.orientation) % 360;
+    return angle === 0 ? 'portrait-primary' : angle === 180 ? 'portrait-secondary' : null;
+  }
+  return platform.matchMedia?.('(orientation: portrait)').matches ? 'portrait' : null;
 }
+
+export const portraitScreen = platform => screenReference(platform) !== null;
 
 const finite = value => Number.isFinite(value) ? value : null;
 
@@ -73,6 +78,8 @@ export class SensorManager {
     this.motionWaiting = false;
     this.hasSample = false;
     this.reportedInvalid = false;
+    this.resumeAfter = -Infinity;
+    this.absolute = null;
     const cancelled = new Promise(resolve => listeners.signal.addEventListener('abort', resolve, { once: true }));
     // Invocar ambos métodos durante el mismo gesto del usuario, antes del primer await.
     const orientationAccess = requestPermission(platform.DeviceOrientationEvent);
@@ -88,19 +95,29 @@ export class SensorManager {
       this.deactivate('Permiso de orientación denegado o no disponible. Puedes usar el simulador.');
       return;
     }
-    if (!portraitScreen(platform)) {
-      this.deactivate('Se requiere orientación vertical.');
-      return;
-    }
     try {
       this.initialDeadline = this.clock() + this.config.sensorInitialTimeoutMs;
       this.lastMotion = -Infinity;
       platform.addEventListener('deviceorientation', this.receiveOrientation, { signal: listeners.signal });
       this.status('waiting', 'Esperando la primera lectura válida de orientación.');
       this.enableMotion();
+      this.syncScreen(this.clock());
     } catch {
       this.deactivate('No se pudieron iniciar los sensores. Puedes volver a intentar o usar el simulador.');
     }
+  }
+
+  syncScreen(now, changed = false) {
+    if (!this.listeners || this.state === 'pending') return false;
+    if (!portraitScreen(this.platform)) {
+      if (this.state !== 'paused') this.status('paused', 'Regresa a vertical para recuperar los sensores.');
+      return false;
+    }
+    if (this.state === 'paused' || (changed && this.state !== 'resuming')) {
+      this.resumeAfter = now;
+      this.status('resuming', 'Esperando lecturas recientes en vertical.');
+    }
+    return true;
   }
 
   enableMotion() {
@@ -134,11 +151,12 @@ export class SensorManager {
   };
 
   handleOrientation(event) {
-    if (!portraitScreen(this.platform)) return this.deactivate('Usa el teléfono en vertical.');
     const now = this.clock();
+    if (!this.syncScreen(now)) return;
     const at = this.timestamp(event, now);
     const sample = { alpha: event.alpha, beta: event.beta, gamma: event.gamma, at };
-    if (at === null || !validAngles(sample) || (this.hasSample && at <= this.lastOrientation)) {
+    if (at === null || at < this.resumeAfter || !validAngles(sample) || (this.hasSample && at <= this.lastOrientation)) {
+      if (this.state === 'resuming') return;
       if (!this.reportedInvalid) {
         this.reportedInvalid = true;
         if (!this.hasSample) {
@@ -152,6 +170,7 @@ export class SensorManager {
     }
     this.lastOrientation = at;
     this.hasSample = true;
+    this.absolute = typeof event.absolute === 'boolean' ? event.absolute : null;
     this.reportedInvalid = false;
     if (this.state !== 'active') this.status('active', 'Orientación recibida del dispositivo.');
     this.onOrientation(sample, now);
@@ -159,9 +178,10 @@ export class SensorManager {
 
   receiveMotion = event => {
     const now = this.clock();
+    if (!this.syncScreen(now) || this.state === 'resuming') return;
     try {
       const at = this.timestamp(event, now);
-      if (at === null || at <= this.lastMotion) {
+      if (at === null || at < this.resumeAfter || at <= this.lastMotion) {
         this.onMotion(null, 'Muestra de aceleración atrasada.');
         return;
       }
@@ -182,6 +202,7 @@ export class SensorManager {
       this.deactivate('El permiso de sensores no respondió. Puedes volver a intentar o usar el simulador.');
       return;
     }
+    if (!this.syncScreen(now) || this.state === 'resuming') return;
     if (!this.hasSample && this.state === 'waiting' && now >= this.initialDeadline) {
       this.deactivate('No se recibieron muestras válidas de orientación. Puedes usar los controles del simulador.');
       return;

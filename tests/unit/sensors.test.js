@@ -70,6 +70,23 @@ test('observa tiempo monotónico y caducidad, conserva nulos', async () => {
   assert.deepEqual(states, ['pending', 'waiting', 'active', 'invalid', 'stale']);
 });
 
+test('la orientación reordenada del mismo marco llega solo al sincronizador', async () => {
+  const { manager, advance, dispatch, angles, faults } = setup();
+  const late = [];
+  manager.onLateOrientation = sample => { late.push(sample.at); return true; };
+  await manager.activate();
+  advance(170);
+  const valid = { alpha: 0, beta: 90, gamma: 0, absolute: false };
+  dispatch('deviceorientation', 1.8e12 + 150, valid);
+  dispatch('deviceorientation', 136, valid);
+  assert.deepEqual(angles.map(sample => sample.at), [150]);
+  assert.deepEqual(late, [136]);
+  assert.deepEqual(faults, []);
+  dispatch('deviceorientation', 140, { ...valid, absolute: true });
+  assert.deepEqual(late, [136]);
+  assert.match(faults[0], /inválida o atrasada/);
+});
+
 test('separa aceleración lineal, gravedad y velocidad angular', () => {
   assert.deepEqual(readMotion({ acceleration: { x: 1, y: 2, z: 3 },
     rotationRate: { alpha: 4, gamma: Infinity } }), {

@@ -8,6 +8,19 @@ const norm = a => Math.hypot(a.x, a.y, a.z);
 const traceSamples = 512;
 const traceMs = 3500;
 
+function relativeSync(sync, origin) {
+  if (!sync) return null;
+  const { motionAt, motionReceivedAt, beforeAt, beforeReceivedAt, afterAt, afterReceivedAt, lateAt, lateReceivedAt, ...rest } = sync;
+  const relative = at => Number.isFinite(at) ? at - origin : null;
+  return { ...rest, motionMs: relative(motionAt), motionReceivedMs: relative(motionReceivedAt),
+    beforeMs: relative(beforeAt), beforeReceivedMs: relative(beforeReceivedAt),
+    afterMs: relative(afterAt), afterReceivedMs: relative(afterReceivedAt),
+    lateMs: relative(lateAt), lateReceivedMs: relative(lateReceivedAt) };
+}
+
+export const validShakeAcceleration = (sample, config = CONFIG) => ['linear', 'with-gravity'].includes(sample?.kind) &&
+  axes.every(axis => Number.isFinite(sample.acceleration?.[axis])) && norm(sample.acceleration) <= config.shakeMaxAcceleration;
+
 function evidence(previous, at, magnitude, threshold, profile) {
   const floor = threshold * profile.support;
   if (magnitude < floor) return null;
@@ -42,12 +55,12 @@ export class ShakeEngine {
     this.invalidate('Se reinició la entrada sensorial.');
   }
 
-  setProfile(key) {
+  setProfile(key, sync) {
     if (!Object.hasOwn(SHAKE_PROFILES, key)) return null;
     const profile = SHAKE_PROFILES[key];
     if (profile === this.profile) return null;
     this.profile = profile;
-    return this.invalidate('Cambió la sensibilidad del claxon.');
+    return this.invalidate('Cambió la sensibilidad del claxon.', sync);
   }
 
   get diagnostics() {
@@ -58,35 +71,48 @@ export class ShakeEngine {
   get lastTrace() {
     const attempt = this.lastAttempt;
     if (!attempt) return null;
-    const { profile, source, reason, omitted, samples } = attempt;
-    return { profile, source, result: reason, omitted, samples };
+    const { profile, source, reason, omitted, synchronization, samples } = attempt;
+    return { profile, source, result: reason, omitted, synchronization, samples };
   }
 
-  invalidate(reason = 'Aceleración no disponible.') {
+  get lastSummary() {
+    const attempt = this.lastAttempt;
+    if (!attempt) return null;
+    const { profile, source, reason, omitted, synchronization, recent, samples } = attempt;
+    const round = value => Number.isFinite(value) ? Math.round(value * 100) / 100 : value;
+    const relevant = recent.slice(-6).map(row => ({ tMs: round(row.tMs), xyz: axes.map(axis => round(row.acceleration?.[axis] ?? null)),
+      vertical: round(row.vertical), lateral: round(row.lateral), phase: row.phase, candidate: row.candidate,
+      heading: round(row.relative?.heading ?? null), reason: row.reason, sync: row.synchronization &&
+        Object.fromEntries(Object.entries(row.synchronization).map(([key, value]) => [key, round(value)])) }));
+    return { profile, source, result: reason, samples: samples.length, omitted, synchronization, recent: relevant };
+  }
+
+  invalidate(reason = 'Aceleración no disponible.', sync) {
     this.kind = null;
     this.gravity = null;
     this.lastGapMs = null;
     this.lastLateral = null;
     this.lastRejection = reason;
-    this.interrupt(reason);
+    this.interrupt(reason, sync);
     return { state: 'unavailable', vertical: null, reason };
   }
 
-  interrupt(reason = 'Reconocimiento interrumpido.') {
-    this.finishAttempt(reason);
+  interrupt(reason = 'Reconocimiento interrumpido.', sync) {
+    this.finishAttempt(reason, sync);
     this.rest = null;
     this.candidate = null;
   }
 
-  finishAttempt(reason) {
+  finishAttempt(reason, sync) {
     if (!this.observation) return;
+    if (sync) this.observation.synchronization = relativeSync(sync, this.observation.at);
     this.lastAttempt = { ...this.observation, reason };
     this.observation = null;
   }
 
   beginAttempt(at, source, reason) {
     this.observation = { at, profile: this.profile.label, source, verticalMin: null, verticalMax: null,
-      lateralMax: null, gapMin: Infinity, gapMax: 0, reason, samples: [], omitted: 0 };
+      lateralMax: null, gapMin: Infinity, gapMax: 0, reason, samples: [], recent: [], omitted: 0 };
   }
 
   observe(at, vertical, lateral, ready, source) {
@@ -157,17 +183,19 @@ export class ShakeEngine {
     const t = (Number.isFinite(at) ? at : now) - attempt.at;
     const candidate = this.candidate ?? previousCandidate;
     const direction = result.event?.direction ?? result.direction ?? (candidate ? (candidate.sign < 0 ? 'down' : 'up') : null);
-    if (t > traceMs || attempt.samples.length >= traceSamples) {
-      attempt.omitted++;
-      return result;
-    }
-    attempt.samples.push({ tMs: t, acceleration: sample?.acceleration ?? null, kind: sample?.kind ?? null,
+    const synchronization = relativeSync(context.synchronization, attempt.at);
+    if (synchronization) attempt.synchronization = synchronization;
+    const row = { tMs: t, acceleration: sample?.acceleration ?? null, kind: sample?.kind ?? null,
       vertical: result.vertical, lateral: this.lastLateral, gapMs: this.lastGapMs,
       orientationAgeMs: Number.isFinite(orientation?.at) && Number.isFinite(at) ? at - orientation.at : null,
       deliveryMs: Number.isFinite(at) ? now - at : null, relative: orientation?.relative ?? null,
       preparation: context.gate ?? null, candidate: direction,
       phase: result.state === 'tracking' ? (candidate?.braking ? 'braking' : 'impulse') : result.state,
-      reason: result.reason ?? completed?.reason ?? null });
+      reason: result.reason ?? completed?.reason ?? null, synchronization };
+    if (t > traceMs || attempt.samples.length >= traceSamples) attempt.omitted++;
+    else attempt.samples.push(row);
+    attempt.recent.push(row);
+    if (attempt.recent.length > 6) attempt.recent.shift();
     return result;
   }
 
@@ -175,6 +203,7 @@ export class ShakeEngine {
     const c = this.config;
     const p = this.profile;
     const { at, acceleration, kind } = sample ?? {};
+    if (context.synchronization?.state === 'discarded') return this.invalidate(context.synchronization.reason);
     const up = worldUp(orientation);
     if (!Number.isFinite(now) || !Number.isFinite(at) || at > now || now - at > c.shakeMaxSkewMs || at <= this.lastAt) {
       return this.invalidate('Aceleración tardía, duplicada o sin marca de tiempo.');
@@ -182,8 +211,7 @@ export class ShakeEngine {
     if (!up || !Number.isFinite(orientation.at) || orientation.at > at || at - orientation.at > c.shakeMaxSkewMs) {
       return this.invalidate('No hay orientación reciente que preceda a esta aceleración.');
     }
-    if (!['linear', 'with-gravity'].includes(kind) || !axes.every(axis => Number.isFinite(acceleration?.[axis])) ||
-      norm(acceleration) > c.shakeMaxAcceleration) return this.invalidate('Aceleración incompleta o saturada.');
+    if (!validShakeAcceleration(sample, c)) return this.invalidate('Aceleración incompleta o saturada.');
     const gap = at - this.lastAt;
     if (this.kind && kind !== this.kind) this.invalidate('La fuente de aceleración cambió.');
     else if (this.kind && gap > c.shakeMaxGapMs) this.invalidate('Se interrumpió la cadencia de aceleración.');

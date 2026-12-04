@@ -14,6 +14,8 @@ export const CONFIG = Object.freeze({
 export const STOP = 0;
 export const DEMO = 64;
 export const SHAKE_COMMANDS = Object.freeze({ down: 128 });
+export const SHAKE_SYNC = Object.freeze({ waitMs: 36, immediateAgeMs: 24, interpolationSpanMs: 60,
+  historyMs: 276, historyLimit: 48, queueLimit: 16 });
 export const SHAKE_PROFILES = Object.freeze({
   standard: Object.freeze({ label: 'Estándar', impulse: 5, brake: 3, maxTilt: 12, maxLateral: 3.5,
     quiet: 1.5, restMs: 150, support: 1, supportMs: 0 }),

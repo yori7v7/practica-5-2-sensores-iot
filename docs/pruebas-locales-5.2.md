@@ -203,3 +203,28 @@ La traza local retiene hasta 512 muestras y 3.5 s por intento, con un contador d
 | Playwright en Chrome 158.0.8127.107 con un proceso | 42 | 0 | 0 |
 
 Se ejecutaron las 93 pruebas anteriores y 8 nuevas. Las señales sintéticas cubren ambos signos, muestras irregulares de 13–23 ms, picos asimétricos, postura y aceleración diagonal, ruido, picos aislados, preparación y retorno seguro. En Playwright se comprobaron el botón táctil, la supresión de movimientos durante el modo asistido, la copia y su alternativa manual. El estímulo sintético del simulador extiende solo su frenado asistido para tolerar la variación de sus ticks de escritorio. Quedan por comprobar la preparación y el gesto asistido con sensores físicos del POCO F3.
+
+## Séptima validación y sincronización sensorial
+
+En `cc8a6d0`, el usuario confirmó físicamente la preparación de Asistido en un Xiaomi POCO F3. El fragmento de `device-events` contiene aceleración lineal X/Y/Z, intervalos aproximados de 13.4–19.1 ms, una edad de orientación normalmente de 0.7–1.5 ms y una muestra de 17.1 ms. El rumbo estuvo entre 20.07° y 22.95°. La preparación se confirmó a 250.3 ms y el fragmento visible llega a unos 533.5 ms. El resultado comunicado fue «No hay orientación reciente que preceda a esta aceleración». Falta la muestra terminal. Esos datos no establecen si faltó una lectura, si llegó tarde o si el historial cambió de referencia.
+
+Antes, `acceptMotion` solo buscaba la última orientación anterior o igual que ya se hubiera entregado. Un resultado `unavailable` cancelaba Asistido preparado en esa misma llamada. Se conservó la normalización monotónica de `Event.timeStamp`, incluida la conversión de marcas de época cuando corresponda. Los flujos de orientación y aceleración tienen su propio orden de entrega. La cola distingue la hora de la muestra de la hora de recepción. [DOM `Event.timeStamp`](https://dom.spec.whatwg.org/#dom-event-timestamp) · [W3C Device Orientation and Motion](https://www.w3.org/TR/orientation-event/#deviceorientation)
+
+| Límite | Valor aplicado |
+| --- | --- |
+| Espera para emparejar | Hasta 36 ms desde recepción, sin sobrepasar la antigüedad máxima |
+| Uso directo de orientación | Exacta o previa de hasta 24 ms, salvo que ya exista un intervalo válido para interpolar |
+| Interpolación | Entre muestras reales del mismo marco, con una separación de hasta 60 ms. Se calcula el arco corto entre cuaterniones solo para proyectar la sacudida. |
+| Antigüedad y continuidad | Máximo de 120 ms de antigüedad de Motion y de orientación previa respecto a Motion. Si vence la espera, se admite la previa dentro de ese límite. Se mantiene el máximo de 100 ms entre aceleraciones válidas. |
+| Capacidad | 16 aceleraciones pendientes, 48 orientaciones y un historial de 276 ms |
+
+El detector recibe Motion en orden cronológico. Una orientación válida entregada fuera de orden puede completar una espera sin alimentar el motor direccional. Se descartan la orientación solo posterior, la obsoleta, las muestras fuera de plazo y las aceleraciones ya adelantadas por otra muestra procesada. La cola se cancela al desarmar, cambiar de perfil o fuente, recalibrar, cambiar de referencia o recibir datos inválidos. El historial de orientación se limpia en cambios de fuente, calibración, referencia, pausa de pantalla y fallos de orientación. La falta persistente de emparejamiento cancela el gesto. Se conservaron las protecciones de sensor, el gesto asistido, los cuatro perfiles y los límites de reconocimiento.
+
+El diagnóstico muestra estado y tamaño del búfer, tiempos de ambos sensores, edad previa, espera, descartes y motivo de fallo. En una interpolación, la proyección usa la orientación calculada al instante de la aceleración. La orientación relativa se reporta desde el extremo anterior. Los tiempos reales de ambos extremos aparecen por separado. **Copiar resumen del intento** incluye los últimos seis registros como máximo, aun si la traza extendida llegó a su límite. Las marcas exportadas son relativas al comienzo del intento y los datos permanecen en el navegador.
+
+| Suite final | Aprobadas | Fallidas | Omitidas |
+| --- | ---: | ---: | ---: |
+| Node 24.22.0 | 66 | 0 | 0 |
+| Playwright en Chrome 158.0.8127.107 con un proceso | 45 | 0 | 0 |
+
+Se ejecutaron las 101 pruebas anteriores y 10 regresiones nuevas. Las señales sintéticas comprobaron recuperación de entregas fuera de orden con cadencia de 13–19 ms, rechazo al vencer la espera, cancelación de la cola, aislamiento del motor direccional, retorno a neutral y copia del resumen terminal. El nuevo sincronizador sigue pendiente de comprobar con una sacudida física del POCO F3.

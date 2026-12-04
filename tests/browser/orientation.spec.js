@@ -358,3 +358,111 @@ test('Asistido conserva la traza local con orientación emparejada y permite cop
   expect(await page.evaluate(() => JSON.parse(window.copiedTrace))).toEqual(trace);
   expect(await codes(page)).toEqual([128, 0]);
 });
+
+async function synchronizedFixture(page) {
+  await physicalFixture(page);
+  await page.getByText('Cómo usar el control').click();
+  await page.getByLabel('Sensibilidad del claxon').selectOption('assisted');
+  await page.locator('#gesture-debug > summary').click();
+  await page.evaluate(() => {
+    clearInterval(window.poseTimer);
+    window.feedOrientation = window.feedMotion = true;
+    const emit = (event, at) => {
+      Object.defineProperty(event, 'timeStamp', { value: at });
+      dispatchEvent(event);
+    };
+    window.orientationAt = at => emit(new DeviceOrientationEvent('deviceorientation', window.pose), at);
+    window.motionAt = (at, y) => emit(new DeviceMotionEvent('devicemotion', { acceleration: { x: 0, y, z: 0 } }), at);
+    setInterval(() => {
+      const at = performance.now();
+      const elapsed = at - (window.synchronizedShakeAt ?? -Infinity);
+      const y = elapsed < 70 ? -7 : elapsed < 135 ? 0 : elapsed < 225 ? 5 : 0;
+      if (window.feedOrientation) window.orientationAt(at);
+      if (window.feedMotion) window.motionAt(at, y);
+    }, 17);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
+      writeText: async text => { window.synchronizedExport = text; },
+    } });
+  });
+  await expect(page.locator('#motion-note')).toHaveAttribute('data-shake-state', 'ready');
+  await page.keyboard.down('h');
+  await setPose(page, 334, 90, 0);
+  await expect(gesture(page)).toHaveText('Claxon preparado');
+}
+
+test('Asistido recupera una ráfaga desordenada y espera neutral sin emitir direcciones accidentales', async ({ page }) => {
+  await synchronizedFixture(page);
+  const during = await page.evaluate(async () => {
+    window.feedOrientation = window.feedMotion = false;
+    await new Promise(resolve => setTimeout(resolve, 69));
+    const base = performance.now() - 49;
+    window.orientationAt(base);
+    window.motionAt(base, 0);
+    const onset = base + 28;
+    window.motionAt(onset + 14, -6);
+    window.motionAt(onset, -7); // Llega segundo, pero debe consumir primero.
+    const label = document.querySelector('#gesture').textContent;
+    window.orientationAt(onset + 18);
+    window.synchronizedShakeAt = onset;
+    window.pose.beta = 105;
+    window.feedOrientation = window.feedMotion = true;
+    return label;
+  });
+  expect(during).toBe('Sincronizando sacudida');
+  await expect(command(page)).toHaveText('CLAXON · Local');
+  await expect(gesture(page)).toHaveText('Vuelve a neutral');
+  await expect(command(page)).toHaveText('DETENER · Local');
+  expect(await codes(page)).toEqual([128, 0]);
+  await page.getByRole('button', { name: 'Copiar última traza' }).click();
+  const trace = await page.evaluate(() => JSON.parse(window.synchronizedExport));
+  const interpolated = trace.samples.filter(row => row.synchronization?.state === 'interpolated');
+  expect(interpolated.length).toBeGreaterThanOrEqual(2);
+  expect(interpolated.slice(0, 2).map(row => row.acceleration.y)).toEqual([-7, -6]);
+  await setPose(page, 0, 90, 0);
+  await expect(gesture(page)).toHaveText('DETENER');
+  await setPose(page, 0, 105, 0);
+  await expect(command(page)).toHaveText('RETROCEDER · Local');
+  await page.keyboard.up('h');
+  expect(await codes(page)).toEqual([128, 0, 2, 0]);
+});
+
+test('la pérdida persistente cancela Asistido y el resumen copia las últimas muestras y el descarte', async ({ page }) => {
+  await synchronizedFixture(page);
+  await page.evaluate(() => { window.feedOrientation = false; });
+  await expect(page.locator('#shake-last-attempt')).toContainText('superó 120 ms');
+  await expect(gesture(page)).toHaveText('Vuelve a neutral');
+  await page.getByRole('button', { name: 'Copiar resumen del intento' }).click();
+  await expect(page.locator('#shake-copy-status')).toHaveText('Resumen copiado.');
+  const summary = await page.evaluate(() => JSON.parse(window.synchronizedExport));
+  expect(summary.result).toMatch(/superó 120 ms/);
+  expect(summary.synchronization.state).toBe('discarded');
+  expect(summary.synchronization.ageMs).toBeGreaterThan(120);
+  expect(summary.recent.length).toBeLessThanOrEqual(6);
+  expect(summary.recent.at(-1).sync.state).toBe('discarded');
+  expect(await codes(page)).toEqual([]);
+  await page.keyboard.up('h');
+});
+
+test('liberar o pulsar DETENER vacía las aceleraciones pendientes antes de aceptar orientación tardía', async ({ page }) => {
+  await synchronizedFixture(page);
+  const during = await page.evaluate(async () => {
+    window.feedOrientation = window.feedMotion = false;
+    await new Promise(resolve => setTimeout(resolve, 65));
+    const base = performance.now() - 42;
+    window.orientationAt(base);
+    window.motionAt(base, 0);
+    window.motionAt(base + 28, -7);
+    const label = document.querySelector('#gesture').textContent;
+    dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyH' }));
+    document.querySelector('#stop').click();
+    window.orientationAt(base + 35);
+    window.motionAt(base + 38, 5);
+    window.feedOrientation = window.feedMotion = true;
+    return label;
+  });
+  expect(during).toBe('Sincronizando sacudida');
+  await expect(page.locator('#state-badge')).toHaveText('Desarmado');
+  await expect(page.locator('#shake-last-attempt')).toContainText('Habilitación liberada');
+  await page.keyboard.up('h');
+  expect(await codes(page)).toEqual([0]);
+});

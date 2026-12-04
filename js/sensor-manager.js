@@ -1,4 +1,4 @@
-import { CONFIG } from './config.js';
+import { CONFIG, SHAKE_SYNC } from './config.js';
 import { validAngles } from './orientation-engine.js';
 
 export function screenReference(platform) {
@@ -43,8 +43,8 @@ function requestPermission(api) {
 
 export class SensorManager {
   constructor({ platform = window, clock = () => platform.performance.now(),
-    onOrientation, onMotion, onStatus, onFault, config = CONFIG }) {
-    Object.assign(this, { platform, clock, onOrientation, onMotion, onStatus, onFault, config });
+    onOrientation, onLateOrientation, onMotion, canReorderMotion, onStatus, onFault, config = CONFIG }) {
+    Object.assign(this, { platform, clock, onOrientation, onLateOrientation, onMotion, canReorderMotion, onStatus, onFault, config });
     this.generation = 0;
     this.state = 'off';
   }
@@ -155,6 +155,10 @@ export class SensorManager {
     if (!this.syncScreen(now)) return;
     const at = this.timestamp(event, now);
     const sample = { alpha: event.alpha, beta: event.beta, gamma: event.gamma, at };
+    const absolute = typeof event.absolute === 'boolean' ? event.absolute : null;
+    if (this.state === 'active' && at !== null && at >= this.resumeAfter && at < this.lastOrientation &&
+      this.lastOrientation - at <= SHAKE_SYNC.waitMs && now - at <= this.config.shakeMaxSkewMs &&
+      absolute === this.absolute && validAngles(sample) && this.onLateOrientation?.(sample, now)) return;
     if (at === null || at < this.resumeAfter || !validAngles(sample) || (this.hasSample && at <= this.lastOrientation)) {
       if (this.state === 'resuming') return;
       if (!this.reportedInvalid) {
@@ -170,7 +174,7 @@ export class SensorManager {
     }
     this.lastOrientation = at;
     this.hasSample = true;
-    this.absolute = typeof event.absolute === 'boolean' ? event.absolute : null;
+    this.absolute = absolute;
     this.reportedInvalid = false;
     if (this.state !== 'active') this.status('active', 'Orientación recibida del dispositivo.');
     this.onOrientation(sample, now);
@@ -181,13 +185,15 @@ export class SensorManager {
     if (!this.syncScreen(now) || this.state === 'resuming') return;
     try {
       const at = this.timestamp(event, now);
-      if (at === null || at < this.resumeAfter || at <= this.lastMotion) {
+      const reordered = at !== null && at < this.lastMotion && this.lastMotion - at <= SHAKE_SYNC.waitMs &&
+        now - at <= this.config.shakeMaxSkewMs && this.canReorderMotion?.(at);
+      if (at === null || at < this.resumeAfter || (at <= this.lastMotion && !reordered)) {
         this.onMotion(null, 'Muestra de aceleración atrasada.');
         return;
       }
-      this.lastMotion = at;
+      this.lastMotion = Math.max(this.lastMotion, at);
       this.motionWaiting = true;
-      this.motionDeadline = at + this.config.sampleMaxAgeMs;
+      this.motionDeadline = this.lastMotion + this.config.sampleMaxAgeMs;
       this.onMotion(readMotion(event), undefined, at, now);
     } catch {
       this.platform.removeEventListener('devicemotion', this.receiveMotion);

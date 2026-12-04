@@ -8,7 +8,7 @@ La aplicación interpreta la orientación del teléfono y registra intenciones d
 
 ## Publicación de prueba sensorial
 
-[Abrir IoT Sensor Control por HTTPS](https://yori7v7.github.io/practica-5-2-sensores-iot/). GitHub Pages publica la raíz de `main`. El usuario aprobó el resto del control en un Xiaomi POCO F3 y reportó que el claxon por sacudida seguía siendo irregular en los tres perfiles. La aplicación conserva la política `connect-src 'none'`. [Revisión de respaldo `5e8eeaf`](https://github.com/yori7v7/practica-5-2-sensores-iot/commit/5e8eeaf6c85d08c5481e630b80a8480ec93c811a)
+[Abrir IoT Sensor Control por HTTPS](https://yori7v7.github.io/practica-5-2-sensores-iot/). GitHub Pages publica la raíz de `main`. En un Xiaomi POCO F3 se confirmó la preparación física de Asistido. La sacudida terminó con un rechazo de sincronización. La aplicación conserva la política `connect-src 'none'`. [Revisión de respaldo `cc8a6d0`](https://github.com/yori7v7/practica-5-2-sensores-iot/commit/cc8a6d081b9fc2e2660a134aa5e53ababab8f333)
 
 La publicación permite solicitar permisos desde **Activar sensores**. El claxon asistido queda pendiente de comprobación física. El simulador registra comandos solo en el navegador y la integración REST/WSS se reserva para una fase posterior.
 
@@ -76,7 +76,7 @@ Estándar exige dos muestras al umbral en cada fase. Alta y Muy alta exigen un p
 
 Asistido usa **2.5 m/s²** de impulso y **1.5 m/s²** de frenado. Requiere un pico y evidencia temporal acumulada en cada fase, con confirmación del frenado entre **100–300 ms**. El control espera el retorno a neutral después del pulso. Los perfiles Estándar, Alta y Muy alta conservan sus criterios.
 
-Si el gesto falla, abre **Cómo usar el control → Diagnóstico de gestos → Copiar última traza**. El JSON mantiene el último intento en memoria hasta que otro lo sustituye o se recarga la página. Incluye tiempos relativos, aceleración X/Y/Z, proyección vertical, lateral, orientación emparejada, fases y resultado. Si el navegador impide usar el portapapeles, la aplicación selecciona el texto para copiarlo manualmente.
+Si el gesto falla, abre **Cómo usar el control → Diagnóstico de gestos → Copiar resumen del intento**. El JSON compacto incluye el motivo, el estado del búfer y las últimas seis muestras como máximo. **Copiar última traza** exporta el registro extendido con los tiempos de muestra y entrega de ambos sensores, la aceleración, la orientación emparejada y las fases. El último intento permanece en memoria hasta que otro lo sustituye o se recarga la página. Si el navegador restringe el portapapeles, la aplicación selecciona el texto para copiarlo manualmente.
 
 ## Arquitectura
 
@@ -84,7 +84,8 @@ Si el gesto falla, abre **Cómo usar el control → Diagnóstico de gestos → C
 - `js/rotation.js` convierte los ángulos del navegador a cuaterniones. Conserva la separación entre rumbo e inclinación para los ocho sectores y mide el giro auxiliar alrededor de la normal a la pantalla calibrada. `js/orientation-engine.js` mantiene el umbral radial de 10° de entrada y 7° de salida. Los sectores de 45° retienen la dirección hasta 6° más allá de su borde. El giro de volante reserva una transición desde 50°, entra a los 70° y se mantiene hasta bajar de 55°. Se conservan los 250 ms de estabilidad. El rumbo mundial sigue visible como telemetría.
 - `js/command-controller.js` arbitra candidatos y aplica temporización mediante un adaptador local, sin DOM. Los estados visibles son Desarmado, Armado, Simulando y Error. Una pérdida de orientación válida, giro de pantalla, cambio de fuente o pérdida de foco desarma. El rearme es manual.
 - `js/shake-engine.js` proyecta la aceleración en la vertical del mundo con la orientación original del teléfono, sin usar el ángulo relativo de la calibración del mando. Cuando falta la aceleración lineal, valida una referencia de gravedad en reposo antes de compensar la lectura. Con muestras incompatibles o atrasadas suspende el detector.
-- `js/app.js` y `js/ui.js` enlazan la captura, la interfaz y la consola. Para proyectar la aceleración, cada muestra se empareja con la orientación original más reciente cuya marca de tiempo le precede o coincide. El dibujo del teléfono se centra en neutral y usa amortiguación y límites propios. **Simular claxon ↓** y **Probar sacudida ↑ sin acción** envían perfiles sintéticos al mismo detector. **Diagnóstico de gestos**, dentro de la ayuda, conserva los extremos verticales, el máximo lateral, el rango de intervalos y el resultado del último intento, incluso si quedó por debajo del umbral. Los datos se consultan localmente. La política `connect-src 'none'` bloquea Fetch y WebSocket.
+- `js/shake-sync.js` sincroniza solo las muestras del detector de sacudidas. Procesa por marca de tiempo, usa orientación exacta o previa fresca y puede esperar hasta 36 ms si falta el emparejamiento. Interpola entre dos orientaciones que encierran la muestra si están separadas como máximo 60 ms. Durante el modo asistido, las órdenes de movimiento permanecen suspendidas mientras se resuelve la espera. Los límites de 120 ms de antigüedad y 100 ms de hueco de aceleración se conservan.
+- `js/app.js` y `js/ui.js` enlazan la captura, la interfaz y la consola. El dibujo del teléfono se centra en neutral y usa amortiguación y límites propios. Los botones del simulador pasan estímulos sintéticos al mismo detector. **Diagnóstico de gestos** conserva extremos, intervalos y el resultado del último intento. Los datos se consultan localmente. La política `connect-src 'none'` bloquea Fetch y WebSocket.
 
 Ambos sentidos suspenden las inclinaciones y giros durante el reconocimiento. Solo el descenso confirmado activa CLAXON. El frenado se consume en el mismo gesto. Al terminar se exige neutral estable antes de admitir otro movimiento.
 
@@ -97,8 +98,8 @@ npm.cmd run test:browser
 
 Playwright puede usar Chrome en su ubicación habitual de Windows. Si no hay un navegador disponible, instala el Chromium de Playwright con `npx.cmd playwright install chromium`. El servidor de prueba arranca automáticamente si el puerto está libre.
 
-Esta revisión aprobó 59 pruebas de Node y 42 de Playwright en Chrome. Las validaciones humanas comunicadas y las regresiones sintéticas se conservan en [Pruebas locales](docs/pruebas-locales-5.2.md).
+Esta revisión aprobó 66 pruebas de Node y 45 de Playwright en Chrome. Las validaciones humanas comunicadas y las regresiones sintéticas se conservan en [Pruebas locales](docs/pruebas-locales-5.2.md).
 
 ## Alcance siguiente
 
-Queda pendiente confirmar el claxon asistido, la recuperación tras volver a neutral y el comportamiento ante gestos habituales en el POCO F3. La autorización REST y la correlación WSS se reservan para un ensayo posterior. La ficha académica y los contratos de auditoría siguen en [Fase 1](auditoria-contratos-5.2.md) y [Guía de Swagger y Postman](docs/preflight-manual-5.2.md).
+Queda pendiente repetir la sacudida asistida y el retorno a neutral en el POCO F3 con la sincronización nueva. La autorización REST y la correlación WSS se reservan para un ensayo posterior. La ficha académica y los contratos de auditoría siguen en [Fase 1](auditoria-contratos-5.2.md) y [Guía de Swagger y Postman](docs/preflight-manual-5.2.md).

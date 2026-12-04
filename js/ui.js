@@ -113,7 +113,7 @@ export class ControlView {
     write(note, prefix + ' · ' + messages[result.state] + vertical);
   }
 
-  diagnostics(orientation, shake, intent, pending, { profile, gapMs, lateral, rejection, attempt }) {
+  diagnostics(orientation, shake, intent, pending, { profile, gapMs, lateral, rejection, attempt }, sync) {
     const output = byId('gesture-debug-values');
     if (!output.parentElement.open) return;
     const { wheel, relative } = orientation ?? {};
@@ -131,6 +131,12 @@ export class ControlView {
       ? `Último intento (${attempt.profile}) · Vertical mín. ${fixed(attempt.verticalMin, 2)} / máx. ${fixed(attempt.verticalMax, 2)} m/s² · ` +
         `Lateral máx. ${fixed(attempt.lateralMax, 2)} m/s² · Intervalo ${fixed(attempt.gapMin)}–${fixed(attempt.gapMax || null)} ms · ${attempt.reason}`
       : 'El último intento se mostrará aquí al terminar.');
+    const states = { exact: 'exacta', previous: 'previa', interpolated: 'interpolada', pending: 'en espera',
+      discarded: 'descartada', cancelled: 'cancelada' };
+    write(byId('shake-sync-status'), `Sincronización ${states[sync.state] ?? 'sin muestras'} · Pendientes ${sync.pending} · ` +
+      `Orientaciones ${sync.buffered} · Recuperadas con espera ${sync.delayed} · Descartes ${sync.discarded} · ` +
+      `Aceleración ${fixed(sync.motionAt)} ms · Orientación previa ${fixed(sync.beforeAt)} ms · ` +
+      `Posterior ${fixed(sync.afterAt)} ms · Edad previa ${fixed(sync.ageMs)} ms · ${sync.reason ?? '—'}`);
   }
 
   intent(intent, active) {

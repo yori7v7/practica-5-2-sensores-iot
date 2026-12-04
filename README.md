@@ -8,7 +8,7 @@ La aplicación interpreta la orientación del teléfono y registra intenciones d
 
 ## Publicación de prueba sensorial
 
-GitHub Pages sigue publicando la revisión sensorial `331a6f0` de `main`, con la política `connect-src 'none'`. El giro de volante izquierdo activa LUCES y el derecho activa CLAXON. [Abrir IoT Sensor Control por HTTPS](https://yori7v7.github.io/practica-5-2-sensores-iot/) · [Revisión sensorial](https://github.com/yori7v7/practica-5-2-sensores-iot/commit/331a6f02854491dceeda18d44dbb849504017dda)
+GitHub Pages publica `main` con modo local predeterminado y conexión AWS disponible desde el panel. El giro de volante izquierdo activa LUCES y el derecho activa CLAXON. [Abrir IoT Sensor Control por HTTPS](https://yori7v7.github.io/practica-5-2-sensores-iot/) · [Revisión sensorial](https://github.com/yori7v7/practica-5-2-sensores-iot/commit/331a6f02854491dceeda18d44dbb849504017dda)
 
 El usuario confirmó en el POCO F3 el mapeo sensorial definitivo de `331a6f0`. Los perfiles de sacudida conservan su carácter experimental.
 
@@ -23,7 +23,7 @@ npm.cmd start
 
 Abre [IoT Sensor Control en loopback](http://127.0.0.1:4173/practica-5-2-sensores-iot/). El servidor escucha en `127.0.0.1`. Las rutas de la aplicación son relativas y la ruta local reproduce el prefijo previsto de GitHub Pages. Bootstrap 5.3.9 y su licencia se sirven desde el proyecto. El simulador funciona sin servicios externos.
 
-Para revisar el panel de Fase 4, abre el [laboratorio REST/WSS local](http://127.0.0.1:4173/practica-5-2-sensores-iot/?laboratorio=1). Usa `comprador@example.test` y cualquier texto ficticio como contraseña. Los indicadores identifican los dobles de laboratorio. Puedes calibrar el simulador y habilitar el transporte ficticio desde el panel. La configuración `AWS_ENABLED` permanece desactivada. [Pruebas y siguiente preflight](docs/integracion-5.2.md)
+Para revisar el panel, abre el laboratorio REST/WSS local. Usa `comprador@example.test` y cualquier texto ficticio como contraseña. Los indicadores identifican los dobles de laboratorio. Puedes calibrar el simulador y habilitar el transporte ficticio desde el panel. [Abrir el laboratorio](http://127.0.0.1:4173/practica-5-2-sensores-iot/?laboratorio=1) · [Pruebas y preflight](docs/integracion-5.2.md)
 
 ## Usar el control
 

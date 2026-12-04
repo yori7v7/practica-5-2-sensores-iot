@@ -7,7 +7,7 @@ import { ShakeSynchronizer } from './shake-sync.js';
 import { arbitrate, CommandController, localAdapter } from './command-controller.js';
 import { byId, bindHeld, ControlView } from './ui.js';
 import { bindPortraitLock } from './portrait-lock.js';
-import { AWS_ENABLED } from './remote-config.js';
+import { AWS_ENABLED, PAGES_ORIGIN } from './remote-config.js';
 import { LabSession } from './lab-session.js';
 import { RemoteControl } from './remote-control.js';
 import { bindConnectionPanel } from './connection-panel.js';
@@ -48,7 +48,7 @@ let screenNeutralSince = null;
 const labPreview = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname) &&
   new URLSearchParams(location.search).get('laboratorio') === '1';
 const doubles = labPreview ? (await import('./lab-fixture.js')).createLabFixture() : {};
-const lab = new LabSession({ enabled: labPreview || AWS_ENABLED, ...doubles,
+const lab = new LabSession({ enabled: labPreview || (AWS_ENABLED && location.origin === PAGES_ORIGIN), ...doubles,
   onChange: () => renderConnection(), onFault: reason => transport.exit(reason),
   onEvent: event => transport.observe(event) });
 const transport = new RemoteControl({ lab,
@@ -470,8 +470,11 @@ function endHold(source) {
 }
 
 function emergencyStop() {
+  const remoteSelected = transport.remote;
+  if (remoteSelected) transport.stop('DETENER manual.', { manual: true });
   disarm('DETENER prioritario.', { force: true });
-  view.hint('Parada local. Vuelve a neutral para habilitar.');
+  view.hint(remoteSelected ? 'Consulta el resultado de DETENER en el panel de conexión.'
+    : 'Parada local. Vuelve a neutral para habilitar.');
 }
 
 function manualNeedsNeutral() {
@@ -622,7 +625,9 @@ for (const id of ['stop', 'neutral-stop']) {
   byId(id).addEventListener('pointerdown', event => {
     if (event.button === 0) emergencyStop();
   });
-  byId(id).addEventListener('click', emergencyStop);
+  byId(id).addEventListener('click', event => {
+    if (event.detail === 0) emergencyStop(); // Teclado y activación asistida sin pointerdown.
+  });
 }
 window.addEventListener('keydown', event => {
   if (event.code === 'Escape') {

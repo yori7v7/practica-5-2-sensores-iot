@@ -43,10 +43,11 @@ export class RemoteControl {
     this.start(command.code);
   }
 
-  stop(reason = 'DETENER prioritario.') {
-    if ((!this.risk && !this.flight) || this.stopPending || this.flight?.code === STOP) return;
+  stop(reason = 'DETENER prioritario.', { manual = false } = {}) {
+    const explicitStop = manual && this.remote;
+    if ((!explicitStop && !this.risk && !this.flight) || this.stopPending || this.flight?.code === STOP) return;
     this.generation++;
-    this.stopPending = this.risk;
+    this.stopPending = explicitStop || this.risk;
     clearTimeout(this.correlationTimer);
     this.correlation = null;
     this.match = 'Sin correlación';

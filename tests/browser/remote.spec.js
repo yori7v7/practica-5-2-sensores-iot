@@ -55,6 +55,20 @@ test('la confirmación admite cambios tras caducar el despacho y el panel explic
   await expect(remote).toBeDisabled();
 });
 
+test('DETENER manual es el primer POST y un clic produce una sola aceptación', async ({ page }) => {
+  await connect(page);
+  await page.locator('#sim-title').click();
+  await page.locator('#sim-toggle').click();
+  await page.locator('#calibrate').click();
+  await expect(page.locator('#gesture')).toHaveText('DETENER');
+  await page.getByRole('button', { name: 'Habilitar modo remoto' }).click();
+  await expect(page.locator('#http-status')).toHaveText('Sin solicitud');
+  await page.locator('#stop').click();
+  await expect(page.locator('#http-status')).toHaveText('HTTP 200 · DETENER aceptado');
+  await expect(page.locator('#ws-correlation')).toContainText('Evento compatible');
+  await expect(page.locator('#console-log li[data-code]')).toHaveCount(1);
+});
+
 test('el laboratorio admite ocho direcciones y auxiliares por transiciones, sin red externa', async ({ page, baseURL }) => {
   const external = [];
   await page.route('**/*', route => {

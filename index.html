@@ -243,9 +243,10 @@
       <details class="help"><summary>Catálogo efectivo</summary><ul id="effective-catalog" class="ps-4"></ul></details>
       <p class="mt-3"><label><input id="hardware-off" type="checkbox" disabled> Confirmo que el dispositivo y el hardware están desconectados.</label></p>
       <div class="d-flex flex-wrap gap-2">
-        <button type="button" class="btn btn-panel" id="select-remote" disabled>Habilitar modo remoto</button>
+        <button type="button" class="btn btn-panel" id="select-remote" aria-describedby="remote-reason" disabled>Habilitar modo remoto</button>
         <button type="button" class="btn btn-panel" id="select-local" disabled>Volver a modo local</button>
       </div>
+      <p id="remote-reason" class="mt-2 mb-0" role="status"></p>
       <p class="mt-2 mb-0" id="transport-arm">Desarmado</p>
     </section>
   </main>

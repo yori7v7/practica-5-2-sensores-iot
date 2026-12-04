@@ -29,14 +29,32 @@ export class LabSession {
       this.catalog.get(dependency)?.name === COMMANDS[dependency].name) ? entry : null;
   }
 
-  gates() {
+  stopBlocker() {
     const now = this.now();
-    const stop = Boolean(this.enabled && this.online() && this.api === 'Disponible' && this.hardwareOff &&
-      this.session?.rol === 'usuario' && Date.parse(this.session.vence) > now &&
-      this.unit?.id_vehiculo === TEST_VEHICLE && this.unit.activo &&
-      this.catalogReady && this.resolve(STOP) && safeDispatch(this.dispatch, this.checkedAt, now));
-    return { stop, operate: stop && !this.closing && !this.busy &&
-      this.ws === 'Disponible' && this.observedDisconnected === true };
+    if (!this.enabled) return 'La conexión con AWS está desactivada en esta revisión.';
+    if (!this.online()) return 'El navegador está sin conexión.';
+    if (this.session?.rol !== 'usuario' || !(Date.parse(this.session.vence) > now)) return 'Inicia una sesión de comprador vigente.';
+    if (this.api !== 'Disponible') return 'Comprueba los servicios para verificar la API REST.';
+    if (!this.hardwareOff) return 'Confirma que el dispositivo y el hardware están desconectados.';
+    if (this.unit?.id_vehiculo !== TEST_VEHICLE || !this.unit.activo) return 'La unidad 1 no está autorizada o activa.';
+    if (!this.dispatch) return 'Comprueba los servicios para consultar el despacho.';
+    if (!safeDispatch(this.dispatch, now, now)) return 'El despacho no está inhibido o sin dispositivo, o hay una DEMO autorizada o pendiente.';
+    if (!this.catalogReady || !this.resolve(STOP)) return 'Verifica la revisión del catálogo y la disponibilidad de DETENER.';
+    if (!safeDispatch(this.dispatch, this.checkedAt, now)) return 'El diagnóstico de despacho caducó. Pulsa Comprobar servicios.';
+    return '';
+  }
+
+  remoteBlocker(stopBlocker = this.stopBlocker()) {
+    if (this.busy || this.closing) return 'Hay una operación de sesión en curso.';
+    if (stopBlocker) return stopBlocker;
+    if (this.ws !== 'Disponible') return 'El canal WSS de la unidad 1 no está conectado.';
+    if (!this.observedDisconnected) return 'WSS aún no acredita un estado desconectado para la unidad 1.';
+    return '';
+  }
+
+  gates() {
+    const blocker = this.stopBlocker();
+    return { stop: !blocker, operate: !this.remoteBlocker(blocker) };
   }
 
   async health() {
@@ -203,7 +221,8 @@ export class LabSession {
     const now = this.now();
     if (Date.parse(this.session.vence) <= now) this.clear('Sesión caducada.');
     else if (remote && !this.gates().operate) this.onFault('Condiciones remotas fuera de vigencia.');
-    else if (remote && now - this.checkedAt >= TRANSPORT.dispatchFreshMs / 2) void this.refreshDispatch();
+    else if ((remote || this.hardwareOff) && this.online() && this.catalogReady && Number.isFinite(this.checkedAt) &&
+      now - this.checkedAt >= TRANSPORT.dispatchFreshMs / 2) void this.refreshDispatch();
   }
 
   offline() {

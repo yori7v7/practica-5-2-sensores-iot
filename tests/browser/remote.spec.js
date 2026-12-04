@@ -24,6 +24,37 @@ async function remoteMode(page) {
   await page.keyboard.down('h');
 }
 
+test('la confirmación admite cambios tras caducar el despacho y el panel explica cada bloqueo', async ({ page }) => {
+  await connect(page);
+  const hardware = page.getByLabel(/Confirmo que el dispositivo/);
+  const remote = page.getByRole('button', { name: 'Habilitar modo remoto' });
+  const local = page.getByRole('button', { name: 'Volver a modo local' });
+  await expect(local).toBeDisabled();
+  await expect(remote).toBeDisabled();
+  await expect(page.locator('#remote-reason')).toContainText('Calibra');
+  await hardware.uncheck();
+  await expect(page.locator('#remote-reason')).toContainText('Confirma');
+  await page.locator('#sim-title').click();
+  await page.locator('#sim-toggle').click();
+  await page.locator('#calibrate').click();
+  await expect(page.locator('#gesture')).toHaveText('DETENER');
+  await page.waitForTimeout(8100);
+  await hardware.check();
+  await expect(hardware).toBeChecked();
+  await expect(remote).toBeEnabled();
+  await page.getByRole('button', { name: 'Comprobar servicios' }).click();
+  await expect(hardware).toBeChecked();
+  await hardware.uncheck();
+  await expect(hardware).not.toBeChecked();
+  await expect(remote).toBeDisabled();
+  await hardware.check();
+  await remote.click();
+  await expect(local).toBeEnabled();
+  await hardware.uncheck();
+  await expect(local).toBeDisabled();
+  await expect(remote).toBeDisabled();
+});
+
 test('el laboratorio admite ocho direcciones y auxiliares por transiciones, sin red externa', async ({ page, baseURL }) => {
   const external = [];
   await page.route('**/*', route => {

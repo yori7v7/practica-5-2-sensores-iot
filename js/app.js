@@ -54,10 +54,20 @@ const lab = new LabSession({ enabled: labPreview || AWS_ENABLED, ...doubles,
 const transport = new RemoteControl({ lab,
   onChange: () => renderConnection(), onDisarm: reason => disarm(reason),
   onNotice: (message, code) => view.log(message, code) });
-const renderConnection = bindConnectionPanel({ lab, transport, simulated: labPreview, controls,
+function remoteInputBlocker() {
+  if (simulation && !labPreview) return 'Selecciona los sensores físicos. El simulador opera en local.';
+  if (!orientationEngine.neutral) return 'Calibra la fuente de orientación antes de habilitar el modo remoto.';
+  if (!fresh(clock()) || recoveringScreen) return 'Espera una lectura vigente con la pantalla en vertical.';
+  if (!validNeutral()) return 'Vuelve a la posición neutral para habilitar el modo remoto.';
+  return '';
+}
+
+const { render: renderConnection, availability: renderRemoteAvailability } = bindConnectionPanel({
+  lab, transport, simulated: labPreview, controls, inputBlocker: remoteInputBlocker,
   selectRemote: () => {
-    if ((simulation && !labPreview) || !fresh(clock()) || recoveringScreen || !validNeutral()) {
-      view.hint('Para el modo remoto, calibra los sensores físicos y mantén el teléfono en neutral.');
+    const blocker = lab.remoteBlocker() || remoteInputBlocker();
+    if (blocker) {
+      view.hint(blocker);
       return;
     }
     disarm('Cambio a modo remoto.');
@@ -667,6 +677,7 @@ setInterval(() => {
     }
     if (expired || controls.turnPulseUntil !== null || shakeLocked || pulse || shakePulse) evaluate(now);
   }
+  renderRemoteAvailability();
 }, CONFIG.updateMs);
 
 view.log('Modo local. Los comandos se registran en este navegador.');

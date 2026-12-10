@@ -12,6 +12,10 @@ import { LabSession } from './lab-session.js';
 import { RemoteControl } from './remote-control.js';
 import { bindConnectionPanel } from './connection-panel.js';
 
+const twinHost = document.querySelector('[data-shared-twin]');
+const twin = (name, detail) => twinHost?.dispatchEvent(new CustomEvent('gemelo:' + name, { detail }));
+
+
 const clock = () => performance.now();
 const view = new ControlView();
 const orientationEngine = new OrientationEngine();
@@ -20,8 +24,10 @@ const shakeSync = new ShakeSynchronizer();
 const shakeSelector = byId('shake-sensitivity');
 const controls = new CommandController({
   adapter: localAdapter((command, metadata) => {
-    if (!transport.remote || command.code === DEMO) view.command(command, metadata.reason);
-    else transport.send(command);
+    if (!transport.remote || command.code === DEMO) {
+      twin('simular', { code: command.code });
+      view.command(command, metadata.reason);
+    } else transport.send(command);
   }),
   onState: state => { view.state(state); renderConnection(); },
 });
@@ -49,8 +55,14 @@ const labPreview = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostnam
   new URLSearchParams(location.search).get('laboratorio') === '1';
 const doubles = labPreview ? (await import('./lab-fixture.js')).createLabFixture() : {};
 const lab = new LabSession({ enabled: labPreview || (AWS_ENABLED && location.origin === PAGES_ORIGIN), ...doubles,
-  onChange: () => renderConnection(), onFault: reason => transport.exit(reason),
-  onEvent: event => transport.observe(event) });
+  onChange: () => renderConnection(), onFault: reason => {
+    twin('detener');
+    transport.exit(reason);
+  },
+  onEvent: event => {
+    twin('evento', event);
+    if (event.tipo_evento !== 'ack_dispositivo' && event.tipo_evento !== 'despachado') transport.observe(event);
+  } });
 const transport = new RemoteControl({ lab,
   onChange: () => renderConnection(), onDisarm: reason => disarm(reason),
   onNotice: (message, code) => view.log(message, code) });

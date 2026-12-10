@@ -65,13 +65,13 @@ test('salud, sesión, catálogo, despacho y ticket verifican el acceso antes del
   assert.deepEqual(moves(), []);
   remote.send(COMMANDS[5]);
   await remote.settled();
-  assert.deepEqual(moves(), [{ id_comando: 1005 }]);
+  assert.deepEqual(moves(), [{ id_comando: 1005, duracion_ms: 5000, modalidad: 'sensores' }]);
   assert.match(remote.http, /HTTP 200 · AVANZAR_IZQUIERDA/);
   assert.match(remote.match, /Evento compatible/);
   remote.stop();
   remote.stop();
   await remote.settled();
-  assert.deepEqual(moves(), [{ id_comando: 1005 }, { id_comando: 1000 }]);
+  assert.deepEqual(moves(), [{ id_comando: 1005, duracion_ms: 5000, modalidad: 'sensores' }, { id_comando: 1000 }]);
   await lab.logout(() => { remote.exit('Salir'); return remote.settled(); });
   assert.equal(lab.session, null);
   assert.match(lab.feedback, /204/);
@@ -118,7 +118,7 @@ test('STOP descarta la respuesta tardía, espera el POST en curso y se envía un
   assert.equal(moves().length, 1);
   release();
   await remote.settled();
-  assert.deepEqual(moves(), [{ id_comando: 1001 }, { id_comando: 1000 }]);
+  assert.deepEqual(moves(), [{ id_comando: 1001, duracion_ms: 5000, modalidad: 'sensores' }, { id_comando: 1000 }]);
   assert.match(remote.http, /HTTP 200 · DETENER/);
 });
 
@@ -146,7 +146,7 @@ test('la caída WSS envía STOP por REST y reconecta con un ticket nuevo sin rea
   sockets[0].socket.close();
   await remote.settled();
   await until(() => sockets.length === 2 && lab.gates().operate);
-  assert.deepEqual(moves(), [{ id_comando: 1002 }, { id_comando: 1000 }]);
+  assert.deepEqual(moves(), [{ id_comando: 1002, duracion_ms: 5000, modalidad: 'sensores' }, { id_comando: 1000 }]);
   assert.notEqual(sockets[0].protocols[1], sockets[1].protocols[1]);
   assert.equal(remote.remote, false);
   assert.equal(disarms(), 1);

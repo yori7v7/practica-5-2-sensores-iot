@@ -143,7 +143,7 @@ export class ApiClient {
       throw new ApiError('input', 'Comando remoto no disponible en el laboratorio.');
     }
     return this.request(this.vehiclePath(vehicle) + '/movimientos', { method: 'POST', token,
-      body: { id_comando: command.id }, validate: d => d?.resultado === 'ok' && d.id_vehiculo === vehicle &&
+      body: { id_comando: command.id, ...([1, 2, 4, 5, 6, 8, 9, 10].includes(command.code) ? { duracion_ms: 5000, modalidad: 'sensores' } : {}) }, validate: d => d?.resultado === 'ok' && d.id_vehiculo === vehicle &&
         d.id_comando === command.id && d.comando === command.name && d.codigo === command.code &&
         validDate(d.fecha_actualizacion) && d.conectado === false && d.origen === 'API' });
   }

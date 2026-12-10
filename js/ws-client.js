@@ -14,6 +14,11 @@ export function validEvent(data, vehicle) {
         nullableCode(state.codigo) && (state.id_comando === null || validId(state.id_comando)) &&
         typeof state.conectado === 'boolean' && validDate(state.fecha_actualizacion)));
   }
+  if (data.tipo_evento === 'ack_dispositivo' || data.tipo_evento === 'despachado') {
+    return typeof data.id_evento === 'string' && /^[a-f0-9]{32}$/.test(data.id_evento) &&
+      typeof data.id_movimiento === 'string' && /^[a-f0-9]{32}$/.test(data.id_movimiento) &&
+      validCode(data.codigo) && Number.isInteger(data.duracion_ms) && data.duracion_ms >= 0 && data.duracion_ms <= 12000;
+  }
   return data.tipo_evento === 'movimiento' && typeof data.id_evento === 'string' &&
     /^[a-f0-9]{32}$/.test(data.id_evento) && validId(data.id_comando) && validName(data.comando) &&
     validCode(data.codigo) && typeof data.conectado === 'boolean' && data.origen === 'API';

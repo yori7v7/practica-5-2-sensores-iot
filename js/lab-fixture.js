@@ -81,11 +81,14 @@ export function createLabFixture() {
     if (method === 'POST' && path === unitPath + '/movimientos') {
       const payload = JSON.parse(body);
       const row = rows.find(command => command.id_comando === payload.id_comando);
-      if (!row || Object.keys(payload).length !== 1) return json({ detail: 'Comando inválido' }, 422);
+      const timed = payload.modalidad === 'sensores' && payload.duracion_ms === 5000 &&
+        Object.keys(payload).length === 3 && [1, 2, 4, 5, 6, 8, 9, 10].includes(row?.codigo);
+      if (!row || (!timed && Object.keys(payload).length !== 1)) return json({ detail: 'Comando inválido' }, 422);
       const fields = { id_vehiculo: vehicle, id_comando: row.id_comando, comando: row.nombre,
         codigo: row.codigo, conectado: false, origen: 'API' };
       const timestamp = time();
       for (const socket of observers) socket.receive({ ...fields, timestamp, tipo_evento: 'movimiento',
+        ...(timed && { duracion_ms: payload.duracion_ms }),
         id_evento: crypto.randomUUID().replaceAll('-', '') });
       return json({ ...fields, fecha_actualizacion: timestamp, resultado: 'ok' });
     }

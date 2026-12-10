@@ -4,11 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#100e12">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src https://100-30-4-62.nip.io wss://100-30-4-62.nip.io; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-UfCygFGiW9gOYOv3EdoYplG9i095FK6fl9FsEKV2ZsM='; style-src 'self'; img-src 'self'; connect-src https://100-30-4-62.nip.io wss://100-30-4-62.nip.io; base-uri 'none'; form-action 'none'">
   <title>IoT Sensor Control</title>
   <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg">
   <link rel="stylesheet" href="./assets/vendor/bootstrap/bootstrap.min.css">
   <link rel="stylesheet" href="./css/styles.css">
+  <link rel="stylesheet" href="/control-iot-u4/gemelo-beta/compartido/v1.0.0/assets/css/twin-embed.css">
+  <script type="importmap">{"imports":{"three":"/control-iot-u4/gemelo-beta/compartido/v1.0.0/vendor/three/three.module.js","three/addons/":"/control-iot-u4/gemelo-beta/compartido/v1.0.0/vendor/three/addons/"}}</script>
+  <script type="module" src="/control-iot-u4/gemelo-beta/compartido/v1.0.0/assets/js/twin/twin-embed.js"></script>
   <script type="module" src="./js/app.js"></script>
 </head>
 <body>
@@ -215,6 +218,15 @@
         <textarea id="shake-trace-text" class="w-100 bg-dark text-light" rows="6" readonly hidden aria-label="Última traza para copiar"></textarea>
       </details>
     </details>
+    <section data-shared-twin aria-labelledby="shared-twin-title">
+      <header>
+        <h2 id="shared-twin-title">Gemelo digital · HJ2025-1D</h2>
+        <button type="button" data-twin-reset>Restablecer vista</button>
+      </header>
+      <div data-twin-canvas aria-label="Vista tridimensional del montacargas"></div>
+      <p data-twin-state aria-live="off">Cargando visor compartido…</p>
+    </section>
+
     <section class="panel mt-3 p-3" aria-labelledby="connection-title">
       <div class="section-heading">
         <div><h2 id="connection-title">Conexión del vehículo</h2><p>RC-IOT-001 · Unidad 1</p></div>

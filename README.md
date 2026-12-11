@@ -4,13 +4,15 @@ Actividad 5.2 de Implementación de Soluciones IoT, Tecnológico Nacional de Mé
 
 Alumno Diego Yorel Castelán Silva · Docente M.C. Víctor Manuel Pinedo Fernández.
 
-La aplicación interpreta la orientación del teléfono y registra intenciones de control del Mini RC Forklift HJ2025-1D. El modo local es el predeterminado. El modo remoto requiere sesión de comprador, catálogo, despacho seguro y WSS.
+La aplicación interpreta la orientación del teléfono y registra intenciones de control del Mini RC Forklift HJ2025-1D. El modo local es el predeterminado. El modo remoto independiente registra órdenes bajo sesión de comprador, catálogo, despacho seguro y WSS.
 
-## Publicación de prueba sensorial
+## Integración final con CONTROL 5.4
 
-GitHub Pages publica `main` con modo local predeterminado y conexión AWS disponible desde el panel. El giro de volante izquierdo activa LUCES y el derecho activa CLAXON. [Abrir IoT Sensor Control por HTTPS](https://yori7v7.github.io/practica-5-2-sensores-iot/) · [Revisión sensorial](https://github.com/yori7v7/practica-5-2-sensores-iot/commit/331a6f02854491dceeda18d44dbb849504017dda)
+GitHub Pages aloja la revisión funcional [`bc89233`](https://github.com/yori7v7/practica-5-2-sensores-iot/commit/bc89233), que integra el visor Three.js compartido. En 5.2 puedes calibrar el teléfono, usar el simulador y consultar el registro lógico autorizado. DEMO_ORIGINAL se ejecuta aquí en simulación. [Abrir IoT Sensor Control por HTTPS](https://yori7v7.github.io/practica-5-2-sensores-iot/)
 
-El usuario confirmó en el POCO F3 el mapeo sensorial definitivo de `331a6f0`. Los perfiles de sacudida conservan su carácter experimental.
+Para la unidad física RC-IOT-001, el comprador usa **CONTROL → Giroscopio** con el operador presente y habilitación manual. Las ocho direcciones, los giros auxiliares y los botones táctiles operan con el turno común. El giro antihorario activa LUCES y el horario CLAXON. El usuario validó la modalidad física en POCO F3 y confirmó la versión final de CONTROL `d3af3a1` con backend `aac24df`. MONITOREO observa el mismo gemelo. [CONTROL universal](https://yori7v7.github.io/control-iot-u4/) · [Uso y trece comandos](https://github.com/yori7v7/control-iot-u4#catálogo-físico)
+
+En CONTROL, DEMO_ORIGINAL aplica un único pulso Q6 de 300 ms. Los tres ciclos de 15 s del gemelo representan una pose estimada. La parada mecánica de DEMO_ORIGINAL ante pérdida del enlace sigue sin confirmarse. Los perfiles de sacudida son antecedentes experimentales de la práctica independiente.
 
 ## Iniciar en Windows
 
@@ -35,7 +37,7 @@ Para revisar el panel, abre el laboratorio REST/WSS local. Usa `comprador@exampl
 
 El arranque de sensores puede cancelarse. La aplicación espera hasta 12 s por el permiso de orientación y 2.2 s desde que instala el listener para recibir la primera muestra válida. Puedes cambiar directamente al simulador. El permiso de aceleración se maneja por separado y DETENER sigue disponible.
 
-**Fijar vertical** pide pantalla completa e intenta bloquear `portrait-primary` cuando el navegador lo permite. Si el navegador no confirma el bloqueo, desactiva la rotación automática del teléfono. Si la pantalla pasa a horizontal, el control físico se desarma y pausa. Al volver, espera lecturas recientes y 250 ms en el neutral calibrado antes de aceptar una nueva habilitación manual. Conserva la calibración cuando la misma referencia sigue siendo válida y solicita otra si cambia el marco de orientación. El simulador sigue disponible en horizontal.
+**Fijar vertical** pide pantalla completa e intenta bloquear `portrait-primary` cuando el navegador lo permite. Si el navegador no confirma el bloqueo, desactiva la rotación automática del teléfono. Si la pantalla pasa a horizontal, la habilitación sensorial se suspende. Al volver, espera lecturas recientes y 250 ms en el neutral calibrado antes de aceptar una nueva habilitación manual. Conserva la calibración cuando la misma referencia sigue siendo válida y solicita otra si cambia el marco de orientación. El simulador sigue disponible en horizontal.
 
 ## Mapeo local
 
@@ -100,7 +102,7 @@ Playwright puede usar Chrome en su ubicación habitual de Windows. Si no hay un 
 
 La rama de integración aprobó 75 de 75 pruebas de Node y 47 de 47 de Playwright en Chrome. Se conservaron las 111 pruebas de la revisión sensorial. [Pruebas sensoriales](docs/pruebas-locales-5.2.md) · [Pruebas de transporte](docs/integracion-5.2.md)
 
-## Cierre funcional
+## Evidencia histórica de la práctica 5.2
 
 El usuario confirmó desde un Xiaomi POCO F3 el funcionamiento de la publicación HTTPS `c8844e8`, incluida la autenticación del comprador, la conexión con AWS, el diagnóstico RDS, el envío por REST y la recepción por WSS. Las órdenes también aparecieron en el monitoreo de CONTROL desde la computadora. El hardware permaneció desconectado. La evidencia corresponde a aceptación y observación lógica.
 

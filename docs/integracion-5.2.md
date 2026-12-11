@@ -1,5 +1,7 @@
 # Fase 4 · REST y WSS en laboratorio
 
+> Histórico. Este registro corresponde al ensayo de 5.2 con despacho seguro. El producto final usa el visor compartido y realiza el control físico sensorial desde CONTROL universal. [Alcance y revisiones](../README.md#integración-final-con-control-54)
+
 El mapeo sensorial se aprobó en `331a6f0`. La integración se publicó por HTTPS en `c8844e8` mediante GitHub Pages desde `main`.
 
 ## Referencias y arquitectura

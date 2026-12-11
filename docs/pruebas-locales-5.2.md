@@ -1,5 +1,7 @@
 # Verificación local de la Actividad 5.2
 
+> Evidencia de la práctica independiente. Los perfiles de sacudida y sus limitaciones corresponden a iteraciones previas. La modalidad Giroscopio de CONTROL universal se validó físicamente con POCO F3. [Cierre 5.4](../README.md#integración-final-con-control-54)
+
 Esta bitácora conserva los resultados históricos de cada revisión. El cierre de la integración se registra al final.
 
 ## Fase 2

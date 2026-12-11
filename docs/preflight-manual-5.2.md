@@ -1,5 +1,7 @@
 # Preflight manual 5.2 · Swagger y Postman
 
+> Histórico. Procedimiento de observación REST y WSS de la práctica independiente, con el hardware desconectado. Para operar la unidad física en 5.4, consulta [CONTROL](https://github.com/yori7v7/control-iot-u4#usar-el-producto).
+
 Este procedimiento opcional propone un único **DETENER** desde Swagger con Postman como observador independiente. El resultado esperado es un HTTP 200 y una trama WSS compatible de la unidad 1. El flujo se confirmó mediante 5.2 y CONTROL. El ensayo con Swagger y Postman quedó sin confirmar.
 
 ## 1. Consultar el catálogo efectivo en Swagger
